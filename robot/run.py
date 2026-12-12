@@ -387,6 +387,7 @@ def daily(release=True):
 def ensure_tail(g, st):
     """The end of the newest full video's sound must be saved before its raw files go.
     Part 1 was made before tails existed, so it gets its tail from its last raw file."""
+    cleanup.backfill(st)  # Part 1's raw files are listed only once the registry exists
     key = st.get("last_mission_key")
     if not key or st.get("tail_key") == key or st.get("tail_given_up") == key:
         return
