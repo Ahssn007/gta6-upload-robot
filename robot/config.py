@@ -89,3 +89,7 @@ CHECK_WAIT_HOURS = 12
 # after looking at Studio. Turn off with the GitHub variable REQUIRE_COPYRIGHT_REVIEW=0.
 REQUIRE_COPYRIGHT_REVIEW = os.environ.get("REQUIRE_COPYRIGHT_REVIEW", "1") == "1"
 CLEARED_FILE = os.environ.get("CLEARED_FILE", "state/cleared.json")
+
+# Pause menu: seconds that show it are cut out (seen on Ahsan's first clip).
+PAUSE_MENU_WORDS = ["RETRY CHECKPOINT", "RESTART MISSION", "PHOTO STUDIO", "SETTINGS", "STORE"]
+PAUSE_MENU_MIN_HITS = 2

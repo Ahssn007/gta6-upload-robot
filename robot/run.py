@@ -329,6 +329,11 @@ def process_clips(src, g, st, limit, dry_out=None):
     for f in clips[:limit]:
         ext = os.path.splitext(f["name"])[1].lower()
         path = src.fetch(f, os.path.join(work, f"clip{posted}{ext}"))
+        from . import markers
+        menus = markers.menu_spans(path)
+        if menus:
+            print(f"  cutting the pause menu out: {[(round(a, 1), round(b, 1)) for a, b in menus]}")
+            path = media.cut_out(path, menus, os.path.join(work, f"clean{posted}.mp4")) or path
         hook = texts.HOOKS[st["hook_index"] % len(texts.HOOKS)]
         peak = media.find_peaks(path, count=1)
         short = media.cut_short(path, peak[0] if peak else 0, hook["en"],
@@ -451,6 +456,10 @@ def process_loose(src, g, st, dry_out=None):
             ext = os.path.splitext(p["path"])[1]
             clips.append(media.trim(p["path"], p["start"], p["end"], os.path.join(work, f"clip{n_:02}{ext}")))
     joined = media.join_parts(clips, os.path.join(work, "video.mp4"))
+    menus = markers.menu_spans(joined, step=2.0)
+    if menus:
+        print(f"  cutting the pause menu out in {len(menus)} place(s)")
+        joined = media.cut_out(joined, menus, os.path.join(work, "video-clean.mp4"), precise=False) or joined
 
     labels = load_labels()
     c = m = None

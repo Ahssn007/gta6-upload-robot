@@ -166,3 +166,35 @@ def trim(src, start, end, out_path):
             out_path]
     run(cmd)
     return out_path
+
+
+def cut_out(src, spans, out_path, precise=True):
+    """Remove the given (start, end) second spans, e.g. the pause menu.
+
+    precise=True re-encodes (exact, for short clips); False copies (fast, for long videos,
+    cuts land on the nearest keyframe)."""
+    total = duration(src)
+    keep, pos = [], 0.0
+    for a, b in sorted(spans):
+        if a > pos + 0.3:
+            keep.append((pos, min(a, total)))
+        pos = max(pos, b)
+    if pos < total - 0.3:
+        keep.append((pos, total))
+    if not spans:
+        return src
+    if not keep:
+        return None
+    if precise:
+        parts = "".join(f"[0:v]trim={a:.3f}:{b:.3f},setpts=PTS-STARTPTS[v{i}];"
+                        f"[0:a]atrim={a:.3f}:{b:.3f},asetpts=PTS-STARTPTS[a{i}];"
+                        for i, (a, b) in enumerate(keep))
+        inputs = "".join(f"[v{i}][a{i}]" for i in range(len(keep)))
+        fc = parts + f"{inputs}concat=n={len(keep)}:v=1:a=1[v][a]"
+        run(["ffmpeg", "-y", "-v", "error", "-i", src, "-filter_complex", fc, "-map", "[v]",
+             "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+             "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out_path])
+        return out_path
+    ext = os.path.splitext(src)[1]
+    pieces = [trim(src, a, b, f"{out_path}.keep{i}{ext}") for i, (a, b) in enumerate(keep)]
+    return join_parts(pieces, out_path)
