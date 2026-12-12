@@ -10,6 +10,7 @@
 import argparse
 import datetime as dt
 import glob
+import hashlib
 import json
 import os
 import shutil
@@ -43,13 +44,16 @@ def top_line(n, c, m):
     return f"PART {n}"
 
 
-def load_labels():
-    """state/labels.json: names Claude adds once Ahsan says them, by mission number.
+def load_labels(section="missions"):
+    """state/labels.json: what Claude adds at review, read fresh every run.
 
-    {"missions": {"3": {"chapter": 1, "name": "Welcome to Vice City"}}}"""
+    {"missions": {"3": {"chapter": 1, "name": "Welcome to Vice City"}},
+     "videos": {"<video id>": {"mission": 3, "chapter": 1, "name": "...",
+                               "summary": {"en": "...", "ar": "...", "ur": "..."},
+                               "chapters": [["0:00", "Intro"], ["2:10", "Chase"], ...]}}}"""
     try:
         with open(config.LABELS_FILE, encoding="utf-8") as f:
-            return json.load(f).get("missions", {})
+            return json.load(f).get(section, {})
     except (OSError, ValueError):
         return {}
 
@@ -70,7 +74,7 @@ def build_package(joined, work, n, c, m, name, st):
         shorts.append({"path": path, "peak": peak, "hook": hook})
     thumb_at = peaks[0] if peaks else media.duration(joined) / 2
     thumb = media.make_thumbnail(joined, thumb_at, top_line(n, c, m), name,
-                                 os.path.join(work, "thumbnail.jpg"))
+                                 os.path.join(work, "thumbnail.jpg"), number=m or n)
     srt = subs.make_srt(joined, os.path.join(work, "english.srt"))
     titles = {lang: texts.mission_title(lang, n, c, m, name) for lang in texts.LANGS}
     return {"shorts": shorts, "thumbnail": thumb, "srt": srt, "titles": titles}
@@ -107,11 +111,17 @@ def publish(g, st, joined, work, key, c, m, name, after_full_upload=None):
             g.add_captions(video_id, pkg["srt"])
         except Exception as exc:
             print("  captions not added:", exc)
+        try:  # kept so Claude can translate it into Arabic and Urdu at review
+            os.makedirs(config.SUBS_DIR, exist_ok=True)
+            shutil.copy(pkg["srt"], os.path.join(config.SUBS_DIR, f"{video_id}.en.srt"))
+        except OSError as exc:
+            print("  English subtitles not kept:", exc)
     g.add_to_playlist(full_pl, video_id)
     if chapter_pl:
         g.add_to_playlist(chapter_pl, video_id)
     st["missions"][key] = {"part": n, "chapter": c, "mission": m, "name": name,
-                           "video_id": video_id, "shorts": [], "complete": False}
+                           "video_id": video_id, "shorts": [], "complete": False,
+                           "opener": st["opener_index"]}
     st["next_part"] += 1
     if after_full_upload:
         after_full_upload(st)
@@ -119,7 +129,7 @@ def publish(g, st, joined, work, key, c, m, name, after_full_upload=None):
 
     url = "https://youtu.be/" + video_id
     short_ids = []
-    slots = [config.SHORT_1_TIME, config.SHORT_2_TIME]
+    slots = list(config.SHORT_TIMES)
     for i, short in enumerate(pkg["shorts"]):
         titles = {lang: texts.short_title(lang, short["hook"]) for lang in texts.LANGS}
         descs = {lang: texts.short_description(lang, url, n, c, m, name) for lang in texts.LANGS}
@@ -187,7 +197,7 @@ def count_stock(st, checks=None, cleared=None, now=None):
         pace = "empty"
     out["pace"] = pace
     out["full_days"] = full                      # at the normal pace, 1 full video a day
-    out["shorts_days"] = round(shorts / 2, 1)    # 2 Shorts a day
+    out["shorts_days"] = round(shorts / len(config.SHORT_TIMES), 1)  # Shorts a day = SHORT_TIMES
     # How long the stock really lasts at the pace it now runs at.
     out["days_left"] = full if pace == "normal" else full * config.STRETCH_EVERY_DAYS if full else (
         shorts if pace == "shorts only" else 0)
@@ -199,8 +209,8 @@ def release_ready(g, st):
     """Give publish times only to private uploads whose copyright check is clear.
 
     Order matters: a Short that links to a full video waits for that video. How many go out
-    a day depends on the stock (see config LOW_STOCK_DAYS): normally one full video (12 PM)
-    and two Shorts (1 PM, 8 PM); with little stock left, a full video every 2nd day and one
+    a day depends on the stock (see config LOW_STOCK_DAYS): normally one full video (6 PM)
+    and one Short (9 PM); with little stock left, a full video every 2nd day and one
     Short a day, so the channel keeps posting instead of going quiet. Returns the stock."""
     queue = st.setdefault("queue", [])
     open_ = [e for e in queue if e["state"] in ("waiting", "held")]
@@ -223,7 +233,7 @@ def release_ready(g, st):
         return stock
     pace = stock["pace"]
     if pace == "normal":
-        full_left, slots_left = 1, [config.SHORT_1_TIME, config.SHORT_2_TIME]
+        full_left, slots_left = 1, list(config.SHORT_TIMES)
     else:
         full_left, slots_left = (1 if pace == "stretched" else 0), [config.SHORT_2_TIME]
         last_full = max((dt.datetime.fromisoformat(e["publish_at"]) for e in queue
@@ -325,7 +335,13 @@ def daily(release=True):
         if not info.get("complete", True):
             print(f"WARNING {key} stopped halfway last time (full video {info.get('video_id')}); "
                   "check it by hand.")
-    # 0) Publish times only for earlier uploads whose copyright check is clear.
+    # 0) Names, summaries, chapters and Arabic/Urdu subtitles Claude added at review.
+    try:
+        refresh_texts(g, st)
+    except Exception as exc:
+        print("  texts not refreshed:", exc)
+    state_mod.save(config.STATE_FILE, st)
+    # 0b) Publish times only for earlier uploads whose copyright check is clear.
     if release:
         release_ready(g, st)
         state_mod.save(config.STATE_FILE, st)
@@ -382,6 +398,90 @@ def daily(release=True):
         print("  Drive space not read:", exc)
     write_stock(g, st, stock)
     state_mod.save(config.STATE_FILE, st)
+
+
+SUB_NAMES = {"ar": "العربية", "ur": "اردو"}
+
+
+def _hash(obj):
+    return hashlib.sha1(json.dumps(obj, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:12]
+
+
+def refresh_texts(g, st):
+    """Bring every uploaded full mission, playlist and the channel text up to date with
+    state/labels.json, state/subs/ and texts.py. Only changed things are sent to YouTube."""
+    by_part = {info.get("part"): key for key, info in st["missions"].items()}
+    vlabels, mlabels = load_labels("videos"), load_labels("missions")
+    for key, info in sorted(st["missions"].items(), key=lambda kv: kv[1].get("part") or 0):
+        vid = info.get("video_id")
+        if not vid:
+            continue
+        lab = dict(mlabels.get(str(info.get("mission")), {}) if info.get("mission") else {})
+        lab.update(vlabels.get(vid, {}))
+        n = info.get("part")
+        m = lab.get("mission") or info.get("mission")
+        c = lab.get("chapter") or info.get("chapter")
+        name = lab.get("name") or info.get("name") or ""
+        # English subtitles kept for translation (Part 1 was made before this existed).
+        en_srt = os.path.join(config.SUBS_DIR, f"{vid}.en.srt")
+        langs = info.get("caption_langs")
+        if langs is None or ("en" in langs and not os.path.exists(en_srt)):
+            try:
+                found = g.caption_langs(vid)
+                langs = info["caption_langs"] = sorted(found)
+                if not os.path.exists(en_srt) and "en" in found:
+                    os.makedirs(config.SUBS_DIR, exist_ok=True)
+                    g.download_caption(found["en"], en_srt)
+            except Exception as exc:
+                print(f"  {key}: subtitles not read:", exc)
+                langs = info.get("caption_langs") or []
+        for lang in ("ar", "ur"):
+            srt = os.path.join(config.SUBS_DIR, f"{vid}.{lang}.srt")
+            if lang not in langs and os.path.exists(srt):
+                try:
+                    g.add_captions(vid, srt, lang=lang, name=SUB_NAMES[lang])
+                    langs = info["caption_langs"] = sorted(set(langs) | {lang})
+                    print(f"  {key}: {SUB_NAMES[lang]} subtitles added")
+                except Exception as exc:
+                    print(f"  {key}: {lang} subtitles not added:", exc)
+        subs_ok = {"ar", "ur"} <= set(langs)
+        links = {}
+        prev = st["missions"].get(by_part.get((n or 0) - 1), {})
+        if prev.get("video_id"):
+            links["prev"] = "https://youtu.be/" + prev["video_id"]
+        links.update({k: v for k, v in video_links(st, c).items() if k != "prev"})
+        summary = lab.get("summary") or {}
+        opener = info.get("opener", (n or 1) - 1)
+        titles = {lang: texts.mission_title(lang, n, c, m, name, subs=subs_ok) for lang in texts.LANGS}
+        descs = {lang: texts.mission_description(lang, opener, n, c, m, name, links,
+                                                 summary=summary.get(lang),
+                                                 chapters=lab.get("chapters"), subs=subs_ok)
+                 for lang in texts.LANGS}
+        h = _hash([titles, descs, texts.TAGS])
+        if info.get("text_hash") != h:
+            g.update_texts(vid, titles, descs)
+            was_chapter = info.get("chapter")
+            info.update({"text_hash": h, "name": name, "mission": m, "chapter": c})
+            print(f"  {key}: title and description updated -> {titles['en']}")
+            if c and c != was_chapter:  # newly labelled: put it in its chapter playlist
+                g.add_to_playlist(g.playlist(st, f"chapter-{c}", "chapter", c), vid)
+    # Playlist titles and the channel text follow texts.py.
+    hashes = st.setdefault("text_hashes", {})
+    for pkey, pid in st["playlists"].items():
+        kind, c = (("chapter", int(pkey.split("-")[1])) if pkey.startswith("chapter-")
+                   else (pkey, None))
+        if kind not in texts.PLAYLISTS:
+            continue
+        h = _hash([texts.playlist_title(kind, lang, c) for lang in texts.LANGS])
+        if hashes.get(pkey) != h:
+            g.update_playlist(pid, kind, c)
+            hashes[pkey] = h
+            print(f"  playlist {pkey} renamed")
+    h = _hash([texts.CHANNEL_DESCRIPTION, texts.CHANNEL_KEYWORDS])
+    if hashes.get("channel") != h:
+        g.setup_channel()
+        hashes["channel"] = h
+        print("  channel description updated")
 
 
 def ensure_tail(g, st):
@@ -565,7 +665,7 @@ def process_clips(src, g, st, limit, dry_out=None):
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
     posted = 0
-    slots = [config.SHORT_1_TIME, config.SHORT_2_TIME]
+    slots = list(config.SHORT_TIMES)
     for f in clips[:limit]:
         ext = os.path.splitext(f["name"])[1].lower()
         path = src.fetch(f, os.path.join(work, f"clip{posted}{ext}"))
@@ -875,22 +975,30 @@ def probe():
     state_mod.save(config.STATE_FILE, st)
 
 
+def _table(report):
+    cols = [h["name"] for h in report.get("columnHeaders", [])]
+    out = ["| " + " | ".join(cols) + " |", "|" + " --- |" * len(cols)]
+    for row in report.get("rows", []):
+        out.append("| " + " | ".join(str(v) for v in row) + " |")
+    return out
+
+
 def weekly():
+    """Monday numbers only (no advice): per video, traffic sources, countries, YPP progress."""
     if not config.GOOGLE_REFRESH_TOKEN:
         print("Google keys are not in GitHub Secrets yet (see SETUP.md).")
         return
     from .google_api import Google
-    report, totals = Google().weekly_numbers()
+    report, totals, extra = Google().weekly_numbers()
     today = dt.date.today().isoformat()
     os.makedirs("reports", exist_ok=True)
-    cols = [h["name"] for h in report.get("columnHeaders", [])]
-    lines = [f"# Weekly numbers {today}", "", "| " + " | ".join(cols) + " |",
-             "|" + " --- |" * len(cols)]
-    for row in report.get("rows", []):
-        lines.append("| " + " | ".join(str(v) for v in row) + " |")
+    lines = [f"# Weekly numbers {today}", "", "## Videos, last 7 days", ""] + _table(report)
+    for name, rep in extra.items():
+        lines += ["", f"## {name}, last 7 days", ""] + _table(rep)
     t = (totals.get("rows") or [[0, 0, 0]])[0]
     lines += ["", f"Last 12 months: {round(t[0] / 60)} watch hours (goal 4,000), "
-                  f"net subscribers {t[1] - t[2]} (goal 1,000)."]
+                  f"net subscribers {t[1] - t[2]} (goal 1,000).",
+              "Impressions and click-through rate: read them in YouTube Studio (not in the API)."]
     path = f"reports/weekly-{today}.md"
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")

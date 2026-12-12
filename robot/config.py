@@ -3,10 +3,13 @@ import os
 
 TIMEZONE = "Asia/Riyadh"
 
-# Riyadh times for the daily posts (24-hour clock)
-SHORT_1_TIME = "13:00"
-FULL_MISSION_TIME = "12:00"   # before both Shorts, so their link works
-SHORT_2_TIME = "20:00"
+# Riyadh times for the daily posts (24-hour clock). Growth playbook, Dec 13 (Ahsan said yes):
+# the full mission at 6 PM Riyadh (8 PM Pakistan), ready before the Gulf evening peak,
+# and ONE Short at 9 PM (11 PM Pakistan). Leftover Shorts stay in stock for slow days.
+FULL_MISSION_TIME = "18:00"   # before the Short, so its link works
+SHORT_TIMES = ["21:00"]       # one Short a day; add a time here to post more
+SHORT_1_TIME = SHORT_TIMES[0]   # kept for older code paths
+SHORT_2_TIME = SHORT_TIMES[-1]
 
 # Every video is uploaded PRIVATE with no publish time. A later run gives it a
 # publish time only after its checks pass (see robot/run.py release_ready):
@@ -28,9 +31,9 @@ RUN_BUDGET_MINUTES = int(os.environ.get("RUN_BUDGET_MINUTES", "150"))
 # Stock = full videos uploaded (private) but not public yet. At the normal pace
 # one goes out a day, so stock in videos = days left.
 # Under LOW_STOCK_DAYS the schedule stretches by itself instead of running dry:
-#   normal  (3+ full videos): 1 full video at 12 PM + Shorts at 1 PM and 8 PM
-#   stretch (1-2 full videos): 1 full video every 2nd day + 1 Short a day at 8 PM
-#   shorts only (0 full videos): 1 Short a day at 8 PM while any are left
+#   normal  (3+ full videos): 1 full video at 6 PM + 1 Short at 9 PM
+#   stretch (1-2 full videos): 1 full video every 2nd day + 1 Short a day at 9 PM
+#   shorts only (0 full videos): 1 Short a day at 9 PM while any are left
 LOW_STOCK_DAYS = int(os.environ.get("LOW_STOCK_DAYS", "3"))
 STRETCH_EVERY_DAYS = 2
 STOCK_FILE = os.environ.get("STOCK_FILE", "state/stock.json")
@@ -93,6 +96,10 @@ MAX_VIDEO_MINUTES = 75
 HOLD_UNFINISHED_DAYS = 3
 MIN_TAIL_SECONDS = 120          # a leftover shorter than this is joined to the next video
 LABELS_FILE = os.environ.get("LABELS_FILE", "state/labels.json")
+# Subtitle files: the robot saves each full video's English subtitles here as
+# <video id>.en.srt; Claude adds <video id>.ar.srt and <video id>.ur.srt at review,
+# and the next run uploads them. Titles mention Arabic & Urdu subtitles only once both are up.
+SUBS_DIR = os.environ.get("SUBS_DIR", "state/subs")
 
 # Short clips (like PS5 trophy videos) become Shorts on their own, never full videos.
 CLIP_MAX_SECONDS = 90

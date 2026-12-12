@@ -129,26 +129,46 @@ def cut_short(src, peak, hook_text, out_path):
     return out_path
 
 
-def make_thumbnail(src, at_second, top_line, name, out_path):
-    """1280x720 JPEG: an action frame with big 'CHAPTER 1 · MISSION 3' / 'PART 7' text."""
-    line1 = _escape_filter_path(top_line)
-    text_file = out_path + ".name.txt"
-    with open(text_file, "w", encoding="utf-8") as f:
-        f.write((name or "").upper()[:28])
+def make_thumbnail(src, at_second, top_line, name, out_path, number=None):
+    """1280x720 JPEG (growth playbook, Dec 13): an action frame, a big yellow "#4" on the
+    left, the mission name (or GTA 6 WALKTHROUGH) and "NO COMMENTARY · PS5" in a bottom bar.
+    Each thumbnail stays different because the frame and the number change."""
     font = _escape_filter_path(config.FONT_FILE)
-    name_path = _escape_filter_path(os.path.abspath(text_file))
+    files = {}
+    for key, text in (("big", f"#{number}" if number else ""),
+                      ("name", (name or "GTA 6 WALKTHROUGH").upper()[:26]),
+                      ("top", top_line),
+                      ("tag", "NO COMMENTARY \u00b7 PS5")):
+        path = f"{out_path}.{key}.txt"
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        files[key] = _escape_filter_path(os.path.abspath(path))
     vf = (
         "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,"
-        "eq=contrast=1.15:saturation=1.3,"
-        "drawbox=x=0:y=ih-230:w=iw:h=230:color=black@0.55:t=fill,"
-        f"drawtext=fontfile='{font}':text='{line1}':fontsize=64:fontcolor=#FFD400:"
-        "borderw=4:bordercolor=black:x=50:y=h-205,"
-        f"drawtext=fontfile='{font}':textfile='{name_path}':fontsize=84:fontcolor=white:"
-        "borderw=5:bordercolor=black:x=50:y=h-125"
+        "eq=contrast=1.18:saturation=1.35,"
+        "drawbox=x=0:y=ih-250:w=iw:h=250:color=black@0.6:t=fill,"
+        "drawbox=x=0:y=ih-250:w=iw:h=8:color=#FF2E88@1:t=fill,"
     )
-    run(["ffmpeg", "-y", "-v", "error", "-ss", f"{max(at_second, 0):.2f}", "-i", src,
-         "-frames:v", "1", "-vf", vf, "-q:v", "3", out_path])
-    os.remove(text_file)
+    if number:
+        vf += (f"drawtext=fontfile='{font}':textfile='{files['big']}':fontsize=200:"
+               "fontcolor=#FFD400:borderw=10:bordercolor=black:x=40:y=30,")
+    vf += (
+        f"drawtext=fontfile='{font}':textfile='{files['top']}':fontsize=46:fontcolor=#FFD400:"
+        "borderw=3:bordercolor=black:x=50:y=h-220,"
+        f"drawtext=fontfile='{font}':textfile='{files['name']}':fontsize=82:fontcolor=white:"
+        "borderw=5:bordercolor=black:x=50:y=h-160,"
+        f"drawtext=fontfile='{font}':textfile='{files['tag']}':fontsize=36:fontcolor=#7FE7FF:"
+        "borderw=3:bordercolor=black:x=52:y=h-62"
+    )
+    try:
+        run(["ffmpeg", "-y", "-v", "error", "-ss", f"{max(at_second, 0):.2f}", "-i", src,
+             "-frames:v", "1", "-vf", vf, "-q:v", "3", out_path])
+    finally:
+        for key in files:
+            try:
+                os.remove(f"{out_path}.{key}.txt")
+            except OSError:
+                pass
     return out_path
 
 

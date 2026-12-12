@@ -9,42 +9,46 @@ TITLE_LIMIT = 100
 CHANNEL_DESCRIPTION = {
     "en": (
         "The full GTA 6 story, mission by mission, played on PS5 with no commentary. "
-        "A new mission every day, plus two Shorts with the best chases, shootouts and crashes. "
-        "Subtitles in English, Arabic and Urdu. Start with Chapter 1 in the playlists and follow "
-        "the whole story. Subscribe so you don't miss the next mission.\n\n"
+        "A new mission every day at 6 PM Riyadh time, plus a Short with the best chase, shootout or crash. "
+        "English subtitles on every mission, with Arabic and Urdu subtitles added mission by mission. "
+        "Start with Chapter 1 in the playlists and follow the whole story. "
+        "Subscribe so you don't miss the next mission.\n\n"
         "Unofficial fan channel, not affiliated with Rockstar Games."
     ),
     "ar": (
-        "قصة GTA 6 كاملة، مهمة بمهمة، على PS5 وبدون تعليق. مهمة جديدة كل يوم، ومعها مقطعان قصيران "
-        "لأقوى المطاردات والمعارك والحوادث. الترجمة متوفرة بالعربية والإنجليزية والأردية. ابدأ من الفصل "
+        "تختيم قراند 6 مترجم: قصة GTA 6 كاملة، مهمة بمهمة، على PS5 وبدون تعليق. مهمة جديدة كل يوم "
+        "الساعة 6 مساءً بتوقيت الرياض، ومعها مقطع قصير لأقوى مطاردة أو معركة أو حادث. "
+        "ترجمة إنجليزية في كل مهمة، والترجمة العربية والأردية تُضاف مهمة بمهمة. ابدأ من الفصل "
         "الأول في قوائم التشغيل وتابع القصة كاملة. اشترك حتى لا تفوتك المهمة القادمة.\n\n"
         "قناة معجبين غير رسمية، وليست تابعة لشركة Rockstar Games."
     ),
     "ur": (
-        "GTA 6 کی پوری کہانی، مشن بہ مشن، PS5 پر بغیر کمنٹری کے۔ ہر روز ایک نیا مشن، اور ساتھ میں دو "
-        "شارٹس جن میں بہترین پیچھا، فائرنگ اور حادثات ہوں گے۔ سب ٹائٹلز انگریزی، عربی اور اردو میں دستیاب ہیں۔ "
-        "پلے لسٹ میں چیپٹر 1 سے شروع کریں اور پوری کہانی دیکھیں۔ اگلا مشن مس نہ کرنے کے لیے سبسکرائب کریں۔\n\n"
+        "GTA 6 کی پوری کہانی، مشن بہ مشن، PS5 پر بغیر کمنٹری کے۔ ہر روز ریاض وقت کے مطابق شام 6 بجے "
+        "ایک نیا مشن، اور ساتھ میں ایک شارٹ جس میں بہترین پیچھا، فائرنگ یا حادثہ ہو۔ ہر مشن پر انگریزی "
+        "سب ٹائٹلز، اور عربی و اردو سب ٹائٹلز مشن بہ مشن شامل کیے جا رہے ہیں۔ پلے لسٹ میں چیپٹر 1 سے "
+        "شروع کریں اور پوری کہانی دیکھیں۔ اگلا مشن مس نہ کرنے کے لیے سبسکرائب کریں۔\n\n"
         "یہ ایک غیر سرکاری فین چینل ہے، Rockstar Games سے اس کا کوئی تعلق نہیں۔"
     ),
 }
 
 CHANNEL_KEYWORDS = ('"GTA 6" "GTA VI" "GTA 6 walkthrough" "GTA 6 gameplay" '
-                    '"GTA 6 no commentary" "GTA 6 PS5" "GTA 6 full game" "GTA 6 missions"')
+                    '"GTA 6 no commentary" "GTA 6 PS5" "GTA 6 full game" "GTA 6 missions" '
+                    '"قراند 6" "تختيم قراند 6" "جي تي اي 6" "GTA 6 مترجم" "GTA 6 Urdu"')
 
 PLAYLISTS = {
     "full": {
         "en": "GTA 6 Full Story Walkthrough (No Commentary)",
-        "ar": "تختيم قصة GTA 6 كاملة (بدون تعليق)",
+        "ar": "تختيم قراند 6 مترجم كامل (بدون تعليق)",
         "ur": "GTA 6 مکمل کہانی واک تھرو (بغیر کمنٹری)",
     },
     "chapter": {
         "en": "GTA 6 Chapter {c} Walkthrough (No Commentary)",
-        "ar": "تختيم GTA 6 الفصل {c} (بدون تعليق)",
+        "ar": "تختيم قراند 6 مترجم – الفصل {c}",
         "ur": "GTA 6 چیپٹر {c} واک تھرو (بغیر کمنٹری)",
     },
     "shorts": {
         "en": "GTA 6 Best Moments (Shorts)",
-        "ar": "أقوى لحظات GTA 6",
+        "ar": "أقوى لحظات قراند 6",
         "ur": "GTA 6 کے بہترین لمحات",
     },
 }
@@ -58,10 +62,24 @@ LABEL = {
     "ur": {"cm": "چیپٹر {c}، مشن {m}", "m": "مشن {m}", "p": "حصہ {n}"},
 }
 
+# Titles lead with the mission name (growth playbook, Dec 13). "{num}" is the mission number
+# (the part number until the mission is known); "{what}" is "Mission 4", else "Part 4".
+# A title names Arabic & Urdu subtitles only once both tracks are really on the video.
 MISSION_TITLE = {
-    "en": "GTA 6 Walkthrough Part {n}{rest}{name} (No Commentary)",
-    "ar": "تختيم GTA 6 الجزء {n}{rest}{name} (بدون تعليق)",
-    "ur": "GTA 6 واک تھرو حصہ {n}{rest}{name} (بغیر کمنٹری)",
+    "en": {"named": "GTA 6 {what}: {name} | Walkthrough No Commentary{subs}",
+           "plain": "GTA 6 Walkthrough {what} | No Commentary{subs}",
+           "subs": " (Arabic & Urdu Subs)", "nosubs": " (PS5)"},
+    "ar": {"named": "تختيم قراند 6 مترجم #{num} | مهمة {name} | GTA 6 بدون تعليق",
+           "plain": "تختيم قراند 6 مترجم #{num} | GTA 6 بدون تعليق",
+           "subs": "", "nosubs": ""},
+    "ur": {"named": "GTA 6 {what}: {name} | مکمل واک تھرو{subs}",
+           "plain": "GTA 6 واک تھرو {what} | بغیر کمنٹری{subs}",
+           "subs": "، اردو سب ٹائٹلز", "nosubs": ""},
+}
+WHAT = {
+    "en": {"m": "Mission {m}", "p": "Part {n}"},
+    "ar": {"m": "المهمة {m}", "p": "الجزء {n}"},
+    "ur": {"m": "مشن {m}", "p": "حصہ {n}"},
 }
 
 OPENERS = {
@@ -85,19 +103,31 @@ OPENERS = {
     ],
 }
 
+# First line repeats the title words people search for (search results show it).
+FIRST_LINE = {
+    "en": "GTA 6 {what}{name} full walkthrough on PS5, no commentary.",
+    "ar": "تختيم قراند 6 مترجم، {what}{name} كاملة على PS5 بدون تعليق.",
+    "ur": "GTA 6 {what}{name} مکمل واک تھرو، PS5 پر بغیر کمنٹری۔",
+}
+CHAPTERS_HEAD = {"en": "Chapters:", "ar": "الأقسام:", "ur": "حصے:"}
+SUBS_LINE = {
+    "en": {"all": "Subtitles: English, Arabic, Urdu (tap CC).",
+           "en": "Subtitles: English (tap CC; Settings > Auto-translate for other languages)."},
+    "ar": {"all": "الترجمة: العربية، الإنجليزية، الأردية (اضغط CC).",
+           "en": "الترجمة: الإنجليزية (اضغط CC، والترجمة التلقائية من الإعدادات)."},
+    "ur": {"all": "سب ٹائٹلز: اردو، انگریزی، عربی (CC دبائیں)۔",
+           "en": "سب ٹائٹلز: انگریزی (CC دبائیں، ترتیبات میں آٹو ٹرانسلیٹ)۔"},
+}
 MISSION_BODY = {
-    "en": ("{opener}\n\n{label}{name}. Played on PS5, game audio only, no commentary.\n\n"
-           "{links}\n\nSubtitles: English, Arabic, Urdu (tap CC).\n"
+    "en": ("{first}\n\n{summary}\n\n{chapters}{links}\n\n{subs}\n"
            "Unofficial fan channel, not affiliated with Rockstar Games.\n\n"
-           "#GTA6 #GTA6Walkthrough #GTA6Gameplay"),
-    "ar": ("{opener}\n\n{label}{name}. على PS5، صوت اللعبة فقط، بدون تعليق.\n\n"
-           "{links}\n\nالترجمة: الإنجليزية، العربية، الأردية (اضغط CC).\n"
+           "#GTA6 #GTA6Walkthrough #GTA6NoCommentary"),
+    "ar": ("{first}\n\n{summary}\n\n{chapters}{links}\n\n{subs}\n"
            "قناة معجبين غير رسمية، وليست تابعة لشركة Rockstar Games.\n\n"
-           "#GTA6 #GTA6Walkthrough #GTA6Gameplay"),
-    "ur": ("{opener}\n\n{label}{name}۔ PS5 پر، صرف گیم کی آواز، بغیر کمنٹری۔\n\n"
-           "{links}\n\nسب ٹائٹلز: انگریزی، عربی، اردو (CC دبائیں)۔\n"
+           "#قراند6 #GTA6 #تختيم_قراند6"),
+    "ur": ("{first}\n\n{summary}\n\n{chapters}{links}\n\n{subs}\n"
            "یہ ایک غیر سرکاری فین چینل ہے، Rockstar Games سے اس کا کوئی تعلق نہیں۔\n\n"
-           "#GTA6 #GTA6Walkthrough #GTA6Gameplay"),
+           "#GTA6 #GTA6Urdu #GTA6Walkthrough"),
 }
 
 LINK_LABELS = {
@@ -138,7 +168,8 @@ HOOKS = [
 ]
 
 TAGS = ["GTA 6", "GTA VI", "GTA 6 walkthrough", "GTA 6 gameplay", "GTA 6 no commentary",
-        "GTA 6 PS5", "GTA 6 full game", "GTA 6 missions"]
+        "GTA 6 PS5", "GTA 6 full game", "GTA 6 missions", "قراند 6", "تختيم قراند 6",
+        "جي تي اي 6", "GTA 6 مترجم", "GTA 6 Urdu", "GTA 6 Arabic"]
 
 
 def _name_part(name, sep):
@@ -154,31 +185,52 @@ def label(lang, n, c=None, m=None):
     return forms["p"].format(n=n)
 
 
-def mission_title(lang, n, c, m, name):
-    template = MISSION_TITLE[lang]
-    rest = " - " + label(lang, n, c, m) if m else ""
-    title = template.format(n=n, rest=rest, name=_name_part(name, ":"))
-    if len(title) > TITLE_LIMIT and name:
-        room = TITLE_LIMIT - len(template.format(n=n, rest=rest, name=_name_part("", ":"))) - 3
-        short = name[: max(room - 1, 0)].rstrip() + "…"
-        title = template.format(n=n, rest=rest, name=_name_part(short, ":") if room > 4 else "")
+def _what(lang, n, m):
+    return WHAT[lang]["m"].format(m=m) if m else WHAT[lang]["p"].format(n=n)
+
+
+def mission_title(lang, n, c, m, name, subs=False):
+    """n = episode number, m = mission number (or None), name = mission name (or "")."""
+    t = MISSION_TITLE[lang]
+    extra = t["subs"] if subs else t["nosubs"]
+    what, num = _what(lang, n, m), m or n
+    if name:
+        title = t["named"].format(what=what, name=name, num=num, subs=extra)
+        if len(title) > TITLE_LIMIT:
+            room = len(name) - (len(title) - TITLE_LIMIT) - 1
+            title = t["named"].format(what=what, num=num, subs=extra,
+                                      name=name[: max(room, 4)].rstrip() + "…")
+    else:
+        title = t["plain"].format(what=what, num=num, subs=extra)
     return title[:TITLE_LIMIT]
 
 
-def mission_description(lang, opener_index, n, c, m, name, links):
-    lab = label(lang, n, c, m)
-    openers = OPENERS[lang]
-    opener = openers[opener_index % len(openers)].format(label=lab)
-    labels = LINK_LABELS[lang]
+def mission_description(lang, opener_index, n, c, m, name, links, summary=None,
+                        chapters=None, subs=False):
+    """summary: this mission's own 2 sentences (Claude writes them at review);
+    chapters: [["0:00", "Intro"], ...] (YouTube needs 0:00 first and 3 or more)."""
+    what = _what(lang, n, m)
+    first = FIRST_LINE[lang].format(what=what, name=_name_part(name, ":"))
+    if not summary:
+        openers = OPENERS[lang]
+        summary = openers[opener_index % len(openers)].format(label=label(lang, n, c, m))
+    chap = ""
+    if chapters and len(chapters) >= 3 and str(chapters[0][0]).strip() in ("0:00", "00:00"):
+        chap = CHAPTERS_HEAD[lang] + "\n" + "\n".join(f"{t} {lab}" for t, lab in chapters) + "\n\n"
+    names = LINK_LABELS[lang]
     lines = []
     if links.get("prev"):
-        lines.append(f"▶ {labels['prev']}: {links['prev']}")
+        lines.append(f"▶ {names['prev']}: {links['prev']}")
     if links.get("full"):
-        lines.append(f"▶ {labels['full']}: {links['full']}")
+        lines.append(f"▶ {names['full']}: {links['full']}")
     if links.get("chapter") and c:
-        lines.append(f"▶ {labels['chapter'].format(c=c)}: {links['chapter']}")
-    return MISSION_BODY[lang].format(opener=opener, label=lab, name=_name_part(name, ":"),
-                                     links="\n".join(lines)).replace("\n\n\n\n", "\n\n")
+        lines.append(f"▶ {names['chapter'].format(c=c)}: {links['chapter']}")
+    body = MISSION_BODY[lang].format(first=first, summary=summary, chapters=chap,
+                                     links="\n".join(lines),
+                                     subs=SUBS_LINE[lang]["all" if subs else "en"])
+    while "\n\n\n" in body:
+        body = body.replace("\n\n\n", "\n\n")
+    return body[:5000]
 
 
 def short_title(lang, hook):

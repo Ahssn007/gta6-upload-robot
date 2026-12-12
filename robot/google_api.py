@@ -256,6 +256,42 @@ class Google:
             media_body=MediaFileUpload(srt_path, mimetype="application/octet-stream"),
         ).execute()
 
+    def update_texts(self, video_id, titles, descriptions, is_short=False):
+        """Rewrite a video's title, description, tags and translations (keeps its privacy)."""
+        cur = self.yt.videos().list(part="snippet", id=video_id).execute().get("items", [])
+        if not cur:
+            raise RuntimeError(f"video {video_id} not found")
+        snip = cur[0]["snippet"]
+        body = {"id": video_id,
+                "snippet": {"title": titles["en"], "description": descriptions["en"],
+                            "tags": texts.TAGS + (["shorts"] if is_short else []),
+                            "categoryId": snip.get("categoryId", "20"),
+                            "defaultLanguage": "en",
+                            "defaultAudioLanguage": snip.get("defaultAudioLanguage", "en")},
+                "localizations": {lang: {"title": titles[lang], "description": descriptions[lang]}
+                                  for lang in texts.LANGS if lang != "en"}}
+        self.yt.videos().update(part="snippet,localizations", body=body).execute()
+
+    def caption_langs(self, video_id):
+        resp = self.yt.captions().list(part="snippet", videoId=video_id).execute()
+        return {c["snippet"]["language"]: c["id"] for c in resp.get("items", [])}
+
+    def download_caption(self, caption_id, out_path):
+        data = self.yt.captions().download(id=caption_id, tfmt="srt").execute()
+        with open(out_path, "wb") as f:
+            f.write(data if isinstance(data, bytes) else data.encode("utf-8"))
+        return out_path
+
+    def update_playlist(self, playlist_id, kind, chapter=None):
+        titles = {lang: texts.playlist_title(kind, lang, chapter) for lang in texts.LANGS}
+        body = {"id": playlist_id,
+                "snippet": {"title": titles["en"], "defaultLanguage": "en",
+                            "description": texts.CHANNEL_DESCRIPTION["en"].split("\n")[0]},
+                "localizations": {lang: {"title": titles[lang],
+                                         "description": texts.CHANNEL_DESCRIPTION[lang].split("\n")[0]}
+                                  for lang in texts.LANGS if lang != "en"}}
+        self.yt.playlists().update(part="snippet,localizations", body=body).execute()
+
     def playlist(self, state, key, kind, chapter=None):
         if key in state["playlists"]:
             return state["playlists"][key]
@@ -295,14 +331,26 @@ class Google:
         return channel["id"]
 
     def weekly_numbers(self, days=7):
+        """Numbers only. Impressions and click-through rate are not in the Analytics API;
+        they are read in YouTube Studio."""
         end = dt.date.today()
         start = end - dt.timedelta(days=days)
+        q = dict(ids="channel==MINE", startDate=start.isoformat(), endDate=end.isoformat())
         report = self.analytics.reports().query(
-            ids="channel==MINE", startDate=start.isoformat(), endDate=end.isoformat(),
-            metrics="views,estimatedMinutesWatched,averageViewDuration,subscribersGained,subscribersLost",
+            **q, metrics="views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,"
+                         "subscribersGained,subscribersLost",
             dimensions="video", sort="-views", maxResults=25).execute()
         totals = self.analytics.reports().query(
             ids="channel==MINE", startDate=(end - dt.timedelta(days=365)).isoformat(),
             endDate=end.isoformat(),
             metrics="estimatedMinutesWatched,subscribersGained,subscribersLost").execute()
-        return report, totals
+        extra = {}
+        for name, dim, n in (("Traffic sources", "insightTrafficSourceType", 10),
+                             ("Countries", "country", 10)):
+            try:
+                extra[name] = self.analytics.reports().query(
+                    **q, metrics="views,estimatedMinutesWatched", dimensions=dim,
+                    sort="-views", maxResults=n).execute()
+            except Exception as exc:
+                print(f"  {name} not read:", exc)
+        return report, totals, extra

@@ -31,9 +31,22 @@ Copy the PS5 recordings straight into **GTA 6 Recordings / Inbox**. No folders, 
 7. Moves finished recordings to **Processed** and remembers exactly where it stopped inside a
    file, so footage after a mission end starts the next video.
 
-Titles: "GTA 6 Walkthrough Part 3 - Mission 3 (No Commentary)". Chapter numbers and mission
-names are added from `state/labels.json` once known:
-`{"missions": {"3": {"chapter": 1, "name": "Welcome to Vice City"}}}`.
+Titles lead with the mission name once it is known, for example
+"GTA 6 Mission 4: Welcome to Vice City | Walkthrough No Commentary (PS5)" and in Arabic
+"تختيم قراند 6 مترجم #4 | مهمة ... | GTA 6 بدون تعليق". Before a name is known:
+"GTA 6 Walkthrough Part 4 | No Commentary (PS5)".
+
+Claude fills in `state/labels.json` at review, by mission number or by video id:
+`{"missions": {"3": {"chapter": 1, "name": "Welcome to Vice City"}},
+  "videos": {"<id>": {"mission": 3, "chapter": 1, "name": "...",
+                      "summary": {"en": "...", "ar": "...", "ur": "..."},
+                      "chapters": [["0:00", "Intro"], ["2:10", "Chase"], ["5:40", "Escape"]]}}}`
+Every run (`refresh_texts`) rewrites the title, description, tags and playlists of uploaded
+videos when that file, `robot/texts.py` or the subtitles change, and only then.
+
+Subtitles: the robot uploads English and keeps it as `state/subs/<id>.en.srt`. Claude adds
+`<id>.ar.srt` and `<id>.ur.srt` there; the next run uploads them. Only when both are on the
+video does the title say "(Arabic & Urdu Subs)".
 Folders named like `C1 M1 Mission name` still work too.
 
 ### Trimmed pieces, such as the game intro
@@ -52,9 +65,9 @@ What goes public each day is decided separately, by the stock:
 
 | Full videos banked | Pace | What goes public |
 | --- | --- | --- |
-| 3 or more | normal | 1 full video at 12 PM, Shorts at 1 PM and 8 PM |
-| 1 or 2 | stretched | 1 full video every 2nd day, 1 Short a day at 8 PM |
-| 0 | shorts only | 1 Short a day at 8 PM while any are left |
+| 3 or more | normal | 1 full video at 6 PM, 1 Short at 9 PM |
+| 1 or 2 | stretched | 1 full video every 2nd day, 1 Short a day at 9 PM |
+| 0 | shorts only | 1 Short a day at 9 PM while any are left |
 
 So the channel slows down instead of going quiet. Each run writes the stock to:
 
@@ -78,7 +91,7 @@ at earlier uploads and gives a publish time only to those that passed every chec
    API. So while `REQUIRE_COPYRIGHT_REVIEW` is on (default), a video also needs its id in
    `state/cleared.json`, written by Claude after looking at Studio.
 4. A Short goes out only after the full video it links to, and never two videos in one slot
-   (full video 12 PM, Shorts 1 PM and 8 PM).
+   (full video 6 PM, Short 9 PM).
 
 While `PUBLISH_MODE` is `private` (the default) nothing gets a publish time at all. Set the
 GitHub variable `PUBLISH_MODE` to `schedule` once Google has audited the app.
