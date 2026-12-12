@@ -519,11 +519,19 @@ def mark_runs(files):
     order = sorted(files, key=lambda f: (f["recorded"], f["name"]))
     run = []
 
+    def length(f):
+        # Drive often has no length yet for a big WebM; guess it from the size (PS5 1080p60
+        # is about 15 Mbit/s). The guess only groups files; real lengths are measured later.
+        if f.get("duration") is not None:
+            return f["duration"]
+        size = int(f.get("size") or 0)
+        return size * 8 / 15e6 if size > 300 * 1024 ** 2 else None
+
     def close(run):
-        total = sum(f.get("duration") or 0 for f in run)
+        total = sum(length(f) or 0 for f in run)
         if total <= config.RUN_LONG_SECONDS:
             return
-        known = all(f.get("duration") is not None for f in run)
+        known = all(length(f) is not None for f in run)
         for f in run:
             if len(run) > 1:
                 f["in_long_run"] = True
@@ -537,7 +545,7 @@ def mark_runs(files):
             close(run)
             run = []
         run.append(f)
-        end = f["recorded"] + dt.timedelta(seconds=f.get("duration") or 0)
+        end = f["recorded"] + dt.timedelta(seconds=length(f) or 0)
         run_end = end if run_end is None or len(run) == 1 else max(run_end, end)
     if run:
         close(run)
