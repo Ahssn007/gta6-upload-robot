@@ -1,7 +1,7 @@
 # GTA 6 Gameplay by Ahsan: upload robot
 
 Every day at 10 AM Riyadh this robot takes the next mission from the Google Drive
-Inbox and posts it to YouTube:
+Inbox and uploads it to YouTube:
 
 | Riyadh time | Post |
 | --- | --- |
@@ -9,21 +9,37 @@ Inbox and posts it to YouTube:
 | 1:00 PM | Short 1, the loudest action moment, linking to the full mission |
 | 8:00 PM | Short 2, the second loudest moment |
 
-## What it does for each mission
+## What Ahsan does
 
-1. Finds the next ready folder in **GTA 6 Recordings / Inbox**, named like `C1 M1 Mission name`
-   (folders still uploading are left until nothing has changed for 30 minutes).
-2. Downloads the PS5 parts and joins them in time order.
-3. Finds the two loudest stretches of game audio, at least 2 minutes apart.
-4. Cuts two 45-second vertical Shorts (1080x1920) with a blurred fill and a hook line for 3 seconds.
-5. Makes a 1280x720 thumbnail with "CHAPTER X · MISSION Y" and the mission name.
-6. Writes English subtitles from the game dialogue with Whisper (free, on the robot's own computer).
-7. Uploads everything with titles and descriptions in English, Arabic and Urdu, schedules the
-   publish times, adds playlists, and moves the folder to **Processed**.
-8. Saves its memory in `state/state.json` (part numbers, video ids, playlists, which hook is next).
+Copy the PS5 recordings straight into **GTA 6 Recordings / Inbox**. No folders, no names.
 
-Nothing is posted twice: a mission is recorded as soon as its full video is uploaded.
-If the Inbox is empty, nothing is posted that day.
+## What the robot does
+
+1. Waits until no new file has arrived for 30 minutes, then sorts the recordings by the
+   recording time in their PS5 file names.
+2. Treats any clip of 90 seconds or less (like a PS5 trophy video) as Shorts material only.
+3. Reads the long recordings in order and finds where each mission ends by reading the
+   "MISSION PASSED" type screen with OCR (one frame every 2 seconds). One mission = one video,
+   even across several PS5 files. A mission that is still going at the end of the last file waits
+   up to 3 days for the next recording.
+4. If no end screen shows up for 75 minutes, it cuts at a calm moment between minute 40 and 75,
+   posts that as "Part N", and leaves a note in `state/state.json`.
+5. Finds the two loudest stretches, cuts two 45-second vertical Shorts, makes a thumbnail
+   ("MISSION 3" or "PART 7"), writes English subtitles with Whisper, and uploads all of it with
+   English, Arabic and Urdu titles and descriptions.
+6. On days with no new full video, posts up to two clip Shorts instead.
+7. Moves finished recordings to **Processed** and remembers exactly where it stopped inside a
+   file, so footage after a mission end starts the next video.
+
+Titles: "GTA 6 Walkthrough Part 3 - Mission 3 (No Commentary)". Chapter numbers and mission
+names are added from `state/labels.json` once known:
+`{"missions": {"3": {"chapter": 1, "name": "Welcome to Vice City"}}}`.
+Folders named like `C1 M1 Mission name` still work too.
+
+Uploads stay private while `PUBLISH_MODE` is `private` (the default). Set the GitHub variable
+`PUBLISH_MODE` to `schedule` to give them publish times.
+
+Nothing is posted twice: a video is recorded as soon as its full upload is done.
 
 ## Files
 
@@ -31,7 +47,8 @@ If the Inbox is empty, nothing is posted that day.
 | --- | --- |
 | `robot/run.py` | The daily job, the dry run, channel setup and the weekly numbers |
 | `robot/texts.py` | Every title, description, hook and playlist name in 3 languages |
-| `robot/media.py` | ffmpeg work: join, find peaks, Shorts, thumbnail |
+| `robot/media.py` | ffmpeg work: join, trim, find peaks, Shorts, thumbnail |
+| `robot/markers.py` | Finds mission ends with OCR; calm cut points |
 | `robot/subs.py` | English subtitles with Whisper |
 | `robot/google_api.py` | Drive and YouTube calls |
 | `robot/config.py` | Times, lengths, folder ids, switches |
@@ -43,8 +60,9 @@ If the Inbox is empty, nothing is posted that day.
 
 ```
 pip install numpy
-python -m robot.run dry-run --local "path/to/C1 M1 Mission name" --out dry-run-output
+python -m robot.run dry-run --local "path/to/folder of PS5 recordings" --out dry-run-output
 ```
+(needs ffmpeg and tesseract-ocr)
 
 It writes the joined video, both Shorts, the thumbnail and `metadata.json` with every title and
 description, so the result can be checked before anything is connected.

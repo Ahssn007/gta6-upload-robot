@@ -7,7 +7,7 @@ from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload, MediaIoBaseDownload
 
 from . import config, texts
-from .names import NAME_RE, VIDEO_EXT
+from .names import NAME_RE, VIDEO_EXT, recorded_at
 
 FOLDER_MIME = "application/vnd.google-apps.folder"
 
@@ -79,6 +79,28 @@ class Google:
         ready.sort(key=lambda r: (r["chapter"], r["mission"]))
         return ready, problems
 
+    def loose_files(self):
+        """Video files lying loose in the Inbox (no folder), oldest recording first.
+
+        Returns (files, ready). ready is False while a file is still arriving."""
+        files = [x for x in self._list(f"'{config.DRIVE_INBOX_ID}' in parents and trashed=false "
+                                       f"and mimeType!='{FOLDER_MIME}'",
+                                       fields="files(id,name,mimeType,modifiedTime,createdTime,size,"
+                                              "videoMediaMetadata(durationMillis))")
+                 if x["name"].lower().endswith(VIDEO_EXT)]
+        for x in files:
+            x["recorded"] = recorded_at(x["name"], x.get("createdTime"))
+            ms = (x.get("videoMediaMetadata") or {}).get("durationMillis")
+            x["duration"] = int(ms) / 1000 if ms else None
+        files.sort(key=lambda x: (x["recorded"], x["name"]))
+        if not files:
+            return [], True
+        now = dt.datetime.now(dt.timezone.utc)
+        newest = max(dt.datetime.fromisoformat(
+            (x.get("createdTime") or x["modifiedTime"]).replace("Z", "+00:00")) for x in files)
+        ready = now - newest >= dt.timedelta(minutes=config.LOOSE_QUIET_MINUTES)
+        return files, ready
+
     def download(self, file_id, path):
         request = self.drive.files().get_media(fileId=file_id)
         with io.FileIO(path, "wb") as fh:
@@ -91,6 +113,7 @@ class Google:
         return path
 
     def move_to_processed(self, folder_id):
+        """Works for a mission folder or a single loose file."""
         self.drive.files().update(fileId=folder_id, addParents=config.DRIVE_PROCESSED_ID,
                                   removeParents=config.DRIVE_INBOX_ID, fields="id").execute()
 

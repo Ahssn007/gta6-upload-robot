@@ -8,9 +8,10 @@ SHORT_1_TIME = "13:00"
 FULL_MISSION_TIME = "12:00"   # before both Shorts, so their link works
 SHORT_2_TIME = "20:00"
 
-# "schedule": upload private with a publish time (works once Google has
-# audited the app). "private": upload private and leave it there.
-PUBLISH_MODE = os.environ.get("PUBLISH_MODE", "schedule")
+# "private" (default for now): upload private and leave it there, so the first
+# videos can be checked. "schedule": private with a publish time (needs Google's
+# audit of the app); switch with the GitHub variable PUBLISH_MODE.
+PUBLISH_MODE = os.environ.get("PUBLISH_MODE", "private")
 
 # Missions processed per run. 1 keeps "one full mission a day" and stays well
 # inside YouTube's free daily API allowance.
@@ -55,3 +56,24 @@ SCOPES = [
 
 STATE_FILE = os.environ.get("STATE_FILE", "state/state.json")
 WORK_DIR = os.environ.get("WORK_DIR", "work")
+
+# ---------- Loose recordings ----------
+# Ahsan can drop raw PS5 files straight into the Inbox, with no folders or names.
+# The robot puts them in recording order and cuts the stream where each mission ends.
+LOOSE_QUIET_MINUTES = 30        # wait until no new file arrived for this long
+# Words of the end-of-mission screen, read with OCR. Checked on the first real recording.
+MISSION_END_WORDS = [w.strip().upper() for w in os.environ.get(
+    "MISSION_END_WORDS", "MISSION PASSED,MISSION COMPLETE,MISSION COMPLETED").split(",") if w.strip()]
+OCR_EVERY_SECONDS = 2           # look at one frame every 2 seconds
+END_PAD_SECONDS = 8             # keep a few seconds of the mission-passed screen
+# If no mission end shows up, cut a long video anyway so nothing waits forever.
+MIN_VIDEO_MINUTES = 40
+MAX_VIDEO_MINUTES = 75
+# An unfinished mission at the end of the Inbox waits this long for the next recording.
+HOLD_UNFINISHED_DAYS = 3
+MIN_TAIL_SECONDS = 120          # a leftover shorter than this is joined to the next video
+LABELS_FILE = os.environ.get("LABELS_FILE", "state/labels.json")
+
+# Short clips (like PS5 trophy videos) become Shorts on their own, never full videos.
+CLIP_MAX_SECONDS = 90
+CLIP_SHORTS_PER_DAY = 2         # only on days without a new full video

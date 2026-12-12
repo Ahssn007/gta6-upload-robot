@@ -49,61 +49,77 @@ PLAYLISTS = {
     },
 }
 
+# What a video is called inside titles: "Chapter 1, Mission 3", "Mission 3" or "Part 7".
+# The robot counts missions itself; chapters and names appear once they are known
+# (from a "C1 M1 Name" folder or from state/labels.json).
+LABEL = {
+    "en": {"cm": "Chapter {c}, Mission {m}", "m": "Mission {m}", "p": "Part {n}"},
+    "ar": {"cm": "الفصل {c}، المهمة {m}", "m": "المهمة {m}", "p": "الجزء {n}"},
+    "ur": {"cm": "چیپٹر {c}، مشن {m}", "m": "مشن {m}", "p": "حصہ {n}"},
+}
+
 MISSION_TITLE = {
-    "en": "GTA 6 Walkthrough Part {n} - Chapter {c}, Mission {m}{name} (No Commentary)",
-    "ar": "تختيم GTA 6 الجزء {n} - الفصل {c}، المهمة {m}{name} (بدون تعليق)",
-    "ur": "GTA 6 واک تھرو حصہ {n} - چیپٹر {c}، مشن {m}{name} (بغیر کمنٹری)",
+    "en": "GTA 6 Walkthrough Part {n}{rest}{name} (No Commentary)",
+    "ar": "تختيم GTA 6 الجزء {n}{rest}{name} (بدون تعليق)",
+    "ur": "GTA 6 واک تھرو حصہ {n}{rest}{name} (بغیر کمنٹری)",
 }
 
 OPENERS = {
     "en": [
-        "The story keeps moving in Chapter {c}. Here is Mission {m} from start to finish.",
-        "Mission {m} of Chapter {c}, played straight through with nothing cut out.",
-        "Picking up right where the last mission ended: Chapter {c}, Mission {m}.",
-        "Every objective of Mission {m}, start to finish, with game audio only.",
-        "Chapter {c} goes on with Mission {m}. Grab a seat and watch the whole thing.",
-        "No talking, no skipping: the complete Mission {m} of Chapter {c}.",
+        "The story keeps moving. Here is {label} from start to finish.",
+        "{label}, played straight through with nothing cut out.",
+        "Picking up right where the last video ended: {label}.",
+        "Every objective, start to finish, with game audio only: {label}.",
+        "The story goes on with {label}. Grab a seat and watch the whole thing.",
+        "No talking, no skipping: {label} in full.",
     ],
     "ar": [
-        "القصة تكمل في الفصل {c}. هذه المهمة {m} من البداية للنهاية.",
-        "المهمة {m} من الفصل {c} كاملة بدون أي قص.",
-        "نكمل من حيث انتهت المهمة السابقة: الفصل {c}، المهمة {m}.",
+        "القصة تكمل: {label} من البداية للنهاية.",
+        "{label} بدون أي قص.",
+        "نكمل من حيث انتهى الفيديو السابق: {label}.",
     ],
     "ur": [
-        "چیپٹر {c} میں کہانی آگے بڑھتی ہے۔ یہ رہا مشن {m} شروع سے آخر تک۔",
-        "چیپٹر {c} کا مشن {m}، بغیر کسی کٹ کے پورا۔",
-        "پچھلا مشن جہاں ختم ہوا تھا وہیں سے: چیپٹر {c}، مشن {m}۔",
+        "کہانی آگے بڑھتی ہے: {label} شروع سے آخر تک۔",
+        "{label}، بغیر کسی کٹ کے۔",
+        "پچھلی ویڈیو جہاں ختم ہوئی تھی وہیں سے: {label}۔",
     ],
 }
 
 MISSION_BODY = {
-    "en": ("{opener}\n\nChapter {c}, Mission {m}{name}. Played on PS5, game audio only, no commentary.\n\n"
+    "en": ("{opener}\n\n{label}{name}. Played on PS5, game audio only, no commentary.\n\n"
            "{links}\n\nSubtitles: English, Arabic, Urdu (tap CC).\n"
            "Unofficial fan channel, not affiliated with Rockstar Games.\n\n"
            "#GTA6 #GTA6Walkthrough #GTA6Gameplay"),
-    "ar": ("{opener}\n\nالفصل {c}، المهمة {m}{name}. على PS5، صوت اللعبة فقط، بدون تعليق.\n\n"
+    "ar": ("{opener}\n\n{label}{name}. على PS5، صوت اللعبة فقط، بدون تعليق.\n\n"
            "{links}\n\nالترجمة: الإنجليزية، العربية، الأردية (اضغط CC).\n"
            "قناة معجبين غير رسمية، وليست تابعة لشركة Rockstar Games.\n\n"
            "#GTA6 #GTA6Walkthrough #GTA6Gameplay"),
-    "ur": ("{opener}\n\nچیپٹر {c}، مشن {m}{name}۔ PS5 پر، صرف گیم کی آواز، بغیر کمنٹری۔\n\n"
+    "ur": ("{opener}\n\n{label}{name}۔ PS5 پر، صرف گیم کی آواز، بغیر کمنٹری۔\n\n"
            "{links}\n\nسب ٹائٹلز: انگریزی، عربی، اردو (CC دبائیں)۔\n"
            "یہ ایک غیر سرکاری فین چینل ہے، Rockstar Games سے اس کا کوئی تعلق نہیں۔\n\n"
            "#GTA6 #GTA6Walkthrough #GTA6Gameplay"),
 }
 
 LINK_LABELS = {
-    "en": {"prev": "Previous mission", "full": "Full story playlist", "chapter": "Chapter {c} playlist"},
-    "ar": {"prev": "المهمة السابقة", "full": "القصة كاملة", "chapter": "الفصل {c}"},
-    "ur": {"prev": "پچھلا مشن", "full": "مکمل کہانی", "chapter": "چیپٹر {c}"},
+    "en": {"prev": "Previous video", "full": "Full story playlist", "chapter": "Chapter {c} playlist"},
+    "ar": {"prev": "الفيديو السابق", "full": "القصة كاملة", "chapter": "الفصل {c}"},
+    "ur": {"prev": "پچھلی ویڈیو", "full": "مکمل کہانی", "chapter": "چیپٹر {c}"},
 }
 
 SHORT_TITLE = {"en": "{hook} | GTA 6 #shorts", "ar": "{hook} | GTA 6 #shorts", "ur": "{hook} | GTA 6 #shorts"}
 
 SHORT_BODY = {
-    "en": "Full mission: {url}\nChapter {c}, Mission {m}{name}\n\n#GTA6 #shorts",
-    "ar": "المهمة كاملة: {url}\nالفصل {c}، المهمة {m}{name}\n\n#GTA6 #shorts",
-    "ur": "پورا مشن: {url}\nچیپٹر {c}، مشن {m}{name}\n\n#GTA6 #shorts",
+    "en": "Full video: {url}\n{label}{name}\n\n#GTA6 #shorts",
+    "ar": "الفيديو كامل: {url}\n{label}{name}\n\n#GTA6 #shorts",
+    "ur": "پوری ویڈیو: {url}\n{label}{name}\n\n#GTA6 #shorts",
 }
+
+CLIP_BODY = {
+    "en": "GTA 6 on PS5, game audio only.\n{playlist}\n#GTA6 #shorts",
+    "ar": "GTA 6 على PS5، صوت اللعبة فقط.\n{playlist}\n#GTA6 #shorts",
+    "ur": "GTA 6 PS5 پر، صرف گیم کی آواز۔\n{playlist}\n#GTA6 #shorts",
+}
+CLIP_PLAYLIST_LINE = {"en": "Full story: {url}\n", "ar": "القصة كاملة: {url}\n", "ur": "مکمل کہانی: {url}\n"}
 
 # On-screen hook is the English one; titles switch language by viewer.
 HOOKS = [
@@ -129,28 +145,39 @@ def _name_part(name, sep):
     return f"{sep} {name}" if name else ""
 
 
+def label(lang, n, c=None, m=None):
+    forms = LABEL[lang]
+    if c and m:
+        return forms["cm"].format(c=c, m=m)
+    if m:
+        return forms["m"].format(m=m)
+    return forms["p"].format(n=n)
+
+
 def mission_title(lang, n, c, m, name):
     template = MISSION_TITLE[lang]
-    title = template.format(n=n, c=c, m=m, name=_name_part(name, ":"))
+    rest = " - " + label(lang, n, c, m) if m else ""
+    title = template.format(n=n, rest=rest, name=_name_part(name, ":"))
     if len(title) > TITLE_LIMIT and name:
-        room = TITLE_LIMIT - len(template.format(n=n, c=c, m=m, name=_name_part("", ":"))) - 3
+        room = TITLE_LIMIT - len(template.format(n=n, rest=rest, name=_name_part("", ":"))) - 3
         short = name[: max(room - 1, 0)].rstrip() + "…"
-        title = template.format(n=n, c=c, m=m, name=_name_part(short, ":") if room > 4 else "")
+        title = template.format(n=n, rest=rest, name=_name_part(short, ":") if room > 4 else "")
     return title[:TITLE_LIMIT]
 
 
-def mission_description(lang, opener_index, c, m, name, links):
+def mission_description(lang, opener_index, n, c, m, name, links):
+    lab = label(lang, n, c, m)
     openers = OPENERS[lang]
-    opener = openers[opener_index % len(openers)].format(c=c, m=m)
+    opener = openers[opener_index % len(openers)].format(label=lab)
     labels = LINK_LABELS[lang]
     lines = []
     if links.get("prev"):
         lines.append(f"▶ {labels['prev']}: {links['prev']}")
     if links.get("full"):
         lines.append(f"▶ {labels['full']}: {links['full']}")
-    if links.get("chapter"):
+    if links.get("chapter") and c:
         lines.append(f"▶ {labels['chapter'].format(c=c)}: {links['chapter']}")
-    return MISSION_BODY[lang].format(opener=opener, c=c, m=m, name=_name_part(name, ":"),
+    return MISSION_BODY[lang].format(opener=opener, label=lab, name=_name_part(name, ":"),
                                      links="\n".join(lines)).replace("\n\n\n\n", "\n\n")
 
 
@@ -158,8 +185,13 @@ def short_title(lang, hook):
     return SHORT_TITLE[lang].format(hook=hook[lang])[:TITLE_LIMIT]
 
 
-def short_description(lang, url, c, m, name):
-    return SHORT_BODY[lang].format(url=url, c=c, m=m, name=_name_part(name, ":"))
+def short_description(lang, url, n, c, m, name):
+    return SHORT_BODY[lang].format(url=url, label=label(lang, n, c, m), name=_name_part(name, ":"))
+
+
+def clip_description(lang, playlist_url=None):
+    line = CLIP_PLAYLIST_LINE[lang].format(url=playlist_url) if playlist_url else ""
+    return CLIP_BODY[lang].format(playlist=line)
 
 
 def playlist_title(kind, lang, c=None):

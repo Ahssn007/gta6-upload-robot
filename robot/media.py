@@ -129,9 +129,9 @@ def cut_short(src, peak, hook_text, out_path):
     return out_path
 
 
-def make_thumbnail(src, at_second, chapter, mission, name, out_path):
-    """1280x720 JPEG: an action frame with big chapter/mission text."""
-    line1 = _escape_filter_path(f"CHAPTER {chapter} · MISSION {mission}")
+def make_thumbnail(src, at_second, top_line, name, out_path):
+    """1280x720 JPEG: an action frame with big 'CHAPTER 1 · MISSION 3' / 'PART 7' text."""
+    line1 = _escape_filter_path(top_line)
     text_file = out_path + ".name.txt"
     with open(text_file, "w", encoding="utf-8") as f:
         f.write((name or "").upper()[:28])
@@ -154,4 +154,15 @@ def make_thumbnail(src, at_second, chapter, mission, name, out_path):
 
 def extract_audio_wav(src, out_path):
     run(["ffmpeg", "-y", "-v", "error", "-i", src, "-vn", "-ac", "1", "-ar", "16000", out_path])
+    return out_path
+
+
+def trim(src, start, end, out_path):
+    """Copy the part of src between start and end seconds (end=None: to the finish)."""
+    cmd = ["ffmpeg", "-y", "-v", "error", "-ss", f"{max(start, 0):.2f}", "-i", src]
+    if end is not None:
+        cmd += ["-t", f"{max(end - start, 0.1):.2f}"]
+    cmd += ["-map", "0:v:0", "-map", "0:a?", "-c", "copy", "-avoid_negative_ts", "make_zero",
+            out_path]
+    run(cmd)
     return out_path

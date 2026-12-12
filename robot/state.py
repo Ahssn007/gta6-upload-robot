@@ -10,6 +10,12 @@ DEFAULT = {
     "opener_index": 0,
     "last_mission_key": None,
     "skipped": {},           # folder name -> reason, so a bad folder is reported once
+    # Loose recordings in the Inbox:
+    "cursor": None,          # {"file_id", "name", "offset"}: where the next video starts
+    "mission_count": 0,      # missions found so far (by their end screen)
+    "used_files": [],        # Drive ids of recordings fully posted (moved to Processed)
+    "clips": {},             # Drive id of a short clip -> its Short's video id
+    "notes": [],             # things Claude should look at or ask Ahsan about
 }
 
 

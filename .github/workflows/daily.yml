@@ -22,8 +22,8 @@ jobs:
       - name: Free disk space for big recordings
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
 
-      - name: Install ffmpeg and fonts
-        run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg fonts-dejavu-core
+      - name: Install ffmpeg, fonts and OCR
+        run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg fonts-dejavu-core tesseract-ocr
 
       - uses: actions/setup-python@v5
         with:
@@ -43,7 +43,7 @@ jobs:
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
           DRIVE_REFRESH_TOKEN: ${{ secrets.DRIVE_REFRESH_TOKEN }}
-          PUBLISH_MODE: ${{ vars.PUBLISH_MODE || 'schedule' }}
+          PUBLISH_MODE: ${{ vars.PUBLISH_MODE || 'private' }}
         run: python -m robot.run daily
 
       - name: Save the robot's memory
