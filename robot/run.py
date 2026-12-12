@@ -62,6 +62,9 @@ def mission_links(st, chapter):
 
 
 def daily():
+    if not (config.GOOGLE_CLIENT_ID and config.GOOGLE_CLIENT_SECRET and config.GOOGLE_REFRESH_TOKEN):
+        print("Google keys are not in GitHub Secrets yet (see SETUP.md). Nothing to do today.")
+        return
     from .google_api import Google
     g = Google()
     st = state_mod.load(config.STATE_FILE)
@@ -185,6 +188,9 @@ def dry_run(local_dir, out_dir):
 
 
 def weekly():
+    if not config.GOOGLE_REFRESH_TOKEN:
+        print("Google keys are not in GitHub Secrets yet (see SETUP.md).")
+        return
     from .google_api import Google
     report, totals = Google().weekly_numbers()
     today = dt.date.today().isoformat()
