@@ -43,6 +43,28 @@ as one video: it joins them in the order they were saved and posts them as one p
 video, without waiting for more footage. A lone trophy clip (90 seconds or less) still
 becomes a Short. Settings: RUN_GAP_MINUTES, RUN_LONG_SECONDS, TRIMMED_PIECE_MAX_SECONDS.
 
+## Stock: how many days of videos are banked
+
+Ahsan plays in bursts (mostly Thursday to Saturday nights), so the robot does not make
+one video a day. Each daily run turns all ready footage into private videos (up to
+`MISSIONS_PER_RUN`, 6, and stops starting new ones after `RUN_BUDGET_MINUTES`, 150).
+What goes public each day is decided separately, by the stock:
+
+| Full videos banked | Pace | What goes public |
+| --- | --- | --- |
+| 3 or more | normal | 1 full video at 12 PM, Shorts at 1 PM and 8 PM |
+| 1 or 2 | stretched | 1 full video every 2nd day, 1 Short a day at 8 PM |
+| 0 | shorts only | 1 Short a day at 8 PM while any are left |
+
+So the channel slows down instead of going quiet. Each run writes the stock to:
+
+- `state/stock.json` in this repo (committed after every run),
+- the run's summary page on GitHub (with a warning when under 3 days),
+- `Robot status.txt` in the "GTA 6 Recordings" Drive folder, next to the Inbox.
+
+"Days banked" counts full videos not public yet: scheduled, ready, or still in review.
+Videos held for a copyright problem don't count until they are fixed in Studio.
+
 ## Copyright check before anything goes public
 
 Every video and Short is uploaded **private, with no publish time**. Each daily run first looks

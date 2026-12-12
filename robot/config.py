@@ -15,9 +15,26 @@ SHORT_2_TIME = "20:00"
 # app first); switch with the GitHub variable PUBLISH_MODE.
 PUBLISH_MODE = os.environ.get("PUBLISH_MODE", "private")
 
-# Missions processed per run. 1 keeps "one full mission a day" and stays well
-# inside YouTube's free daily API allowance.
-MISSIONS_PER_RUN = int(os.environ.get("MISSIONS_PER_RUN", "1"))
+# Videos made per run. Ahsan plays in bursts (mostly Thursday to Saturday nights),
+# so each run turns ALL ready footage into private videos, up to this many, and
+# the release step (not this number) decides how many go public each day.
+# 6 full videos use about 4,500 of YouTube's 10,000 free API units a day.
+MISSIONS_PER_RUN = int(os.environ.get("MISSIONS_PER_RUN", "6"))
+# Stop starting new videos after this many minutes, so a run never hits the
+# 300-minute job limit halfway through an upload. The rest waits for tomorrow.
+RUN_BUDGET_MINUTES = int(os.environ.get("RUN_BUDGET_MINUTES", "150"))
+
+# ---------- Stock ----------
+# Stock = full videos uploaded (private) but not public yet. At the normal pace
+# one goes out a day, so stock in videos = days left.
+# Under LOW_STOCK_DAYS the schedule stretches by itself instead of running dry:
+#   normal  (3+ full videos): 1 full video at 12 PM + Shorts at 1 PM and 8 PM
+#   stretch (1-2 full videos): 1 full video every 2nd day + 1 Short a day at 8 PM
+#   shorts only (0 full videos): 1 Short a day at 8 PM while any are left
+LOW_STOCK_DAYS = int(os.environ.get("LOW_STOCK_DAYS", "3"))
+STRETCH_EVERY_DAYS = 2
+STOCK_FILE = os.environ.get("STOCK_FILE", "state/stock.json")
+DRIVE_STATUS_NAME = "Robot status.txt"   # written next to the Inbox folder
 
 # A mission folder is only picked up once nothing in it changed for this long,
 # so a half-finished upload from the phone is never used.
@@ -78,7 +95,7 @@ LABELS_FILE = os.environ.get("LABELS_FILE", "state/labels.json")
 
 # Short clips (like PS5 trophy videos) become Shorts on their own, never full videos.
 CLIP_MAX_SECONDS = 90
-CLIP_SHORTS_PER_DAY = 2         # only on days without a new full video
+CLIP_SHORTS_PER_DAY = 6         # clips made into private Shorts per run (they join the stock)
 # Short files saved close together (for example the game intro trimmed on the PS5
 # into pieces of up to 3 minutes) are pieces of one video, not separate Shorts:
 # if files saved within RUN_GAP_MINUTES of each other add up to more than

@@ -4,7 +4,7 @@ import io
 
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
-from googleapiclient.http import MediaFileUpload, MediaIoBaseDownload
+from googleapiclient.http import MediaFileUpload, MediaInMemoryUpload, MediaIoBaseDownload
 
 from . import config, texts
 from .names import NAME_RE, VIDEO_EXT, recorded_at
@@ -116,6 +116,22 @@ class Google:
         """Works for a mission folder or a single loose file."""
         self.drive.files().update(fileId=folder_id, addParents=config.DRIVE_PROCESSED_ID,
                                   removeParents=config.DRIVE_INBOX_ID, fields="id").execute()
+
+    def write_status(self, text, file_id=None):
+        """Write 'Robot status.txt' next to the Inbox (in "GTA 6 Recordings"), never inside it.
+
+        Updates the same file each day; makes it again if it was deleted. Returns its id."""
+        media = MediaInMemoryUpload(text.encode("utf-8"), mimetype="text/plain")
+        if file_id:
+            try:
+                self.drive.files().update(fileId=file_id, media_body=media, fields="id").execute()
+                return file_id
+            except Exception:
+                pass  # deleted or moved: make a new one
+        parents = self.drive.files().get(fileId=config.DRIVE_INBOX_ID,
+                                         fields="parents").execute().get("parents") or []
+        body = {"name": config.DRIVE_STATUS_NAME, "mimeType": "text/plain", "parents": parents[:1]}
+        return self.drive.files().create(body=body, media_body=media, fields="id").execute()["id"]
 
     # ---------- YouTube ----------
     def upload_video(self, path, titles, descriptions, is_short=False):

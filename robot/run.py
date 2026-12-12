@@ -146,17 +146,63 @@ def load_cleared():
         return set()
 
 
+def _future(e, now):
+    return e["state"] == "released" and e.get("publish_at") and \
+        dt.datetime.fromisoformat(e["publish_at"]) > now
+
+
+def count_stock(st, checks=None, cleared=None, now=None):
+    """How many videos are made but not public yet, split by kind and by what they wait on.
+
+    scheduled: has a publish time still ahead; ready: could get one today;
+    in_review: uploaded, waiting for YouTube's processing, the 12-hour wait or the
+    copyright review; held: a copyright problem, fixed only by hand in Studio (not stock)."""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    checks = checks or {}
+    cleared = load_cleared() if cleared is None else cleared
+    out = {}
+    for kind in ("full", "short"):
+        es = [e for e in st.get("queue") or [] if e["kind"] == kind]
+        waiting = [e for e in es if e["state"] == "waiting"]
+        ready = [e for e in waiting
+                 if checks.get(e["id"], ("wait",))[0] == "ok"
+                 and now - dt.datetime.fromisoformat(e["uploaded"]) >= dt.timedelta(hours=config.CHECK_WAIT_HOURS)
+                 and (not config.REQUIRE_COPYRIGHT_REVIEW or e["id"] in cleared)]
+        out[kind] = {"scheduled": sum(1 for e in es if _future(e, now)),
+                     "ready": len(ready),
+                     "in_review": len(waiting) - len(ready),
+                     "held": sum(1 for e in es if e["state"] == "held")}
+        out[kind]["total"] = out[kind]["scheduled"] + out[kind]["ready"] + out[kind]["in_review"]
+    full, shorts = out["full"]["total"], out["short"]["total"]
+    if full >= config.LOW_STOCK_DAYS:
+        pace = "normal"
+    elif full:
+        pace = "stretched"
+    elif shorts:
+        pace = "shorts only"
+    else:
+        pace = "empty"
+    out["pace"] = pace
+    out["full_days"] = full                      # at the normal pace, 1 full video a day
+    out["shorts_days"] = round(shorts / 2, 1)    # 2 Shorts a day
+    # How long the stock really lasts at the pace it now runs at.
+    out["days_left"] = full if pace == "normal" else full * config.STRETCH_EVERY_DAYS if full else (
+        shorts if pace == "shorts only" else 0)
+    out["low"] = full < config.LOW_STOCK_DAYS
+    return out
+
+
 def release_ready(g, st):
     """Give publish times only to private uploads whose copyright check is clear.
 
-    Order matters: a Short that links to a full video waits for that video. At most one
-    full video (12 PM) and two Shorts (1 PM, 8 PM) get a publish time per run."""
+    Order matters: a Short that links to a full video waits for that video. How many go out
+    a day depends on the stock (see config LOW_STOCK_DAYS): normally one full video (12 PM)
+    and two Shorts (1 PM, 8 PM); with little stock left, a full video every 2nd day and one
+    Short a day, so the channel keeps posting instead of going quiet. Returns the stock."""
     queue = st.setdefault("queue", [])
     open_ = [e for e in queue if e["state"] in ("waiting", "held")]
-    if not open_:
-        return
     now = dt.datetime.now(dt.timezone.utc)
-    checks = g.check_videos([e["id"] for e in open_])
+    checks = g.check_videos([e["id"] for e in open_]) if open_ else {}
     cleared = load_cleared()
     by_id = {e["id"]: e for e in queue}
     for e in open_:
@@ -167,11 +213,22 @@ def release_ready(g, st):
                      "(Erase song or Trim) before it can go public.")
         elif e["state"] == "held" and state == "ok" and e["id"] in cleared:
             e["state"], e["reason"] = "waiting", ""  # fixed in Studio and checked again
+    stock = count_stock(st, checks, cleared, now)
     if config.PUBLISH_MODE != "schedule":
         print(f"{len([e for e in queue if e['state'] == 'waiting'])} private video(s) waiting; "
               "PUBLISH_MODE is 'private', so none get a publish time.")
-        return
-    full_left, slots_left = 1, [config.SHORT_1_TIME, config.SHORT_2_TIME]
+        return stock
+    pace = stock["pace"]
+    if pace == "normal":
+        full_left, slots_left = 1, [config.SHORT_1_TIME, config.SHORT_2_TIME]
+    else:
+        full_left, slots_left = (1 if pace == "stretched" else 0), [config.SHORT_2_TIME]
+        last_full = max((dt.datetime.fromisoformat(e["publish_at"]) for e in queue
+                         if e["kind"] == "full" and e["state"] == "released"), default=None)
+        if full_left and last_full and next_slot(config.FULL_MISSION_TIME) - last_full < \
+                dt.timedelta(days=config.STRETCH_EVERY_DAYS) - dt.timedelta(hours=1):
+            full_left = 0  # stretched: the last full video went out less than 2 days ago
+        print(f"Stock is low ({stock['full']['total']} full video(s)): pace '{pace}'.")
     for e in queue:
         if e["state"] != "waiting":
             continue
@@ -206,6 +263,65 @@ def release_ready(g, st):
     if left:
         need = [e["id"] for e in left if config.REQUIRE_COPYRIGHT_REVIEW and e["id"] not in cleared]
         print(f"{len(left)} video(s) still private; {len(need)} wait for the copyright review in Studio.")
+    return stock
+
+
+def stock_text(stock):
+    f, s = stock["full"], stock["short"]
+    when = dt.datetime.now(TZ).strftime("%Y-%m-%d %H:%M")
+    lines = [
+        f"GTA 6 channel robot: stock on {when} Riyadh",
+        "",
+        f"DAYS BANKED: {stock['full_days']}  ({'LOW, under ' + str(config.LOW_STOCK_DAYS) + ' days' if stock['low'] else 'ok'}; "
+        f"1 full video a day at the normal pace)",
+        f"Pace now: {stock['pace']}; at this pace the stock lasts about {stock['days_left']} day(s)",
+        f"Full videos not public yet: {f['total']}  (scheduled {f['scheduled']}, ready {f['ready']}, "
+        f"in review {f['in_review']}; held for copyright {f['held']})",
+        f"Shorts not public yet: {s['total']}  (scheduled {s['scheduled']}, ready {s['ready']}, "
+        f"in review {s['in_review']}; held for copyright {s['held']})",
+        f"Raw footage still in the Inbox: {stock.get('inbox_files', 0)} file(s), "
+        f"about {stock.get('inbox_minutes', 0)} min",
+        f"Publishing: {config.PUBLISH_MODE}",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def write_stock(g, st, stock):
+    """Show the stock where Claude can read it: state/stock.json (in the repo), the run's
+    summary page on GitHub, and 'Robot status.txt' in Drive next to the Inbox."""
+    stock = dict(stock, checked=dt.datetime.now(TZ).isoformat(timespec="minutes"),
+                 publish_mode=config.PUBLISH_MODE)
+    os.makedirs(os.path.dirname(config.STOCK_FILE) or ".", exist_ok=True)
+    with open(config.STOCK_FILE, "w", encoding="utf-8") as fh:
+        json.dump(stock, fh, indent=2)
+        fh.write("\n")
+    text = stock_text(stock)
+    print(text)
+    if stock["low"]:
+        print(f"::warning::Stock is low: {stock['full_days']} day(s) of full videos banked "
+              f"(pace '{stock['pace']}').")
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as fh:
+            fh.write("```\n" + text + "```\n")
+    if g:
+        try:
+            st["status_file_id"] = g.write_status(text, st.get("status_file_id"))
+        except Exception as exc:  # the stock file in the repo still has it
+            print("  Drive status file not written:", exc)
+
+
+def inbox_left(g, st):
+    """Raw footage in the Inbox that is not a video yet (still arriving, or held for the rest)."""
+    try:
+        files, _ = g.loose_files()
+    except Exception as exc:
+        print("  could not list the Inbox:", exc)
+        return {}
+    used, clips = set(st.get("used_files") or []), st.get("clips") or {}
+    left = [f for f in files if f["id"] not in used and f["id"] not in clips]
+    return {"inbox_files": len(left),
+            "inbox_minutes": round(sum(f.get("duration") or 0 for f in left) / 60)}
 
 
 def daily():
@@ -222,6 +338,16 @@ def daily():
     # 0) Publish times only for earlier uploads whose copyright check is clear.
     release_ready(g, st)
     state_mod.save(config.STATE_FILE, st)
+    # 1-3) Turn every ready recording into private stock, within the time budget.
+    start = dt.datetime.now(dt.timezone.utc)
+
+    def time_left():
+        used = dt.datetime.now(dt.timezone.utc) - start
+        if used < dt.timedelta(minutes=config.RUN_BUDGET_MINUTES):
+            return True
+        print(f"Time budget of {config.RUN_BUDGET_MINUTES} min used up; the rest waits for tomorrow.")
+        return False
+
     posted = 0
     # 1) Mission folders named "C1 M1 Name", if Ahsan ever makes them.
     folders, problems = g.mission_folders()
@@ -231,21 +357,26 @@ def daily():
             st["skipped"][folder_name] = reason
     todo = [f for f in folders if mission_key(f["chapter"], f["mission"]) not in st["missions"]]
     for folder in todo[: config.MISSIONS_PER_RUN]:
+        if not time_left():
+            break
         process_folder(g, st, folder)
         state_mod.save(config.STATE_FILE, st)
         posted += 1
     # 2) Loose recordings dropped straight into the Inbox.
-    while posted < config.MISSIONS_PER_RUN:
+    while posted < config.MISSIONS_PER_RUN and time_left():
         if not process_loose(DriveSource(g), g, st):
             break
         state_mod.save(config.STATE_FILE, st)
         posted += 1
-    # 3) Short clips (trophy videos and the like) fill the Shorts slots on quiet days.
-    clips = 0
-    if not posted:
-        clips = process_clips(DriveSource(g), g, st, config.CLIP_SHORTS_PER_DAY)
+    # 3) Short clips (trophy videos and the like) become Shorts in the stock too.
+    clips = process_clips(DriveSource(g), g, st, config.CLIP_SHORTS_PER_DAY) if time_left() else 0
     if not posted and not clips:
-        print("Inbox has no new mission ready. Nothing posted today.")
+        print("Inbox has no new recording ready. No new videos made today.")
+    state_mod.save(config.STATE_FILE, st)
+    # 4) Stock count after today's work: how many days of videos are banked.
+    stock = count_stock(st, g.check_videos([e["id"] for e in st["queue"] if e["state"] == "waiting"]))
+    stock.update(inbox_left(g, st))
+    write_stock(g, st, stock)
     state_mod.save(config.STATE_FILE, st)
 
 
