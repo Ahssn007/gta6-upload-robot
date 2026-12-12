@@ -80,11 +80,12 @@ class Google:
         ready.sort(key=lambda r: (r["chapter"], r["mission"]))
         return ready, problems
 
-    def loose_files(self):
-        """Video files lying loose in the Inbox (no folder), oldest recording first.
+    def loose_files(self, folder_id=None):
+        """Video files lying loose in the Inbox (or another folder), oldest recording first.
 
         Returns (files, ready). ready is False while a file is still arriving."""
-        files = [x for x in self._list(f"'{config.DRIVE_INBOX_ID}' in parents and trashed=false "
+        folder_id = folder_id or config.DRIVE_INBOX_ID
+        files = [x for x in self._list(f"'{folder_id}' in parents and trashed=false "
                                        f"and mimeType!='{FOLDER_MIME}'",
                                        fields="files(id,name,mimeType,modifiedTime,createdTime,size,"
                                               "videoMediaMetadata(durationMillis))")
@@ -113,10 +114,33 @@ class Google:
                     print(f"  download {int(status.progress() * 100)}%")
         return path
 
-    def move_to_processed(self, folder_id):
+    def move_to_processed(self, folder_id, from_id=None):
         """Works for a mission folder or a single loose file."""
         self.drive.files().update(fileId=folder_id, addParents=config.DRIVE_PROCESSED_ID,
-                                  removeParents=config.DRIVE_INBOX_ID, fields="id").execute()
+                                  removeParents=from_id or config.DRIVE_INBOX_ID, fields="id").execute()
+
+    def side_folder(self, st):
+        """The "Side activities" folder next to the Inbox: recordings dropped there become
+        Shorts only (never Walkthrough parts). Made by the robot if it isn't there."""
+        fid = st.get("side_folder_id")
+        if fid:
+            try:
+                meta = self.drive.files().get(fileId=fid, fields="id,trashed").execute()
+                if not meta.get("trashed"):
+                    return fid
+            except Exception:
+                pass
+        parents = self.drive.files().get(fileId=config.DRIVE_INBOX_ID,
+                                         fields="parents").execute().get("parents") or []
+        found = self._list(f"'{parents[0]}' in parents and trashed=false and "
+                           f"mimeType='{FOLDER_MIME}' and name='{config.DRIVE_SIDE_NAME}'") if parents else []
+        if found:
+            st["side_folder_id"] = found[0]["id"]
+        else:
+            body = {"name": config.DRIVE_SIDE_NAME, "mimeType": FOLDER_MIME, "parents": parents[:1]}
+            st["side_folder_id"] = self.drive.files().create(body=body, fields="id").execute()["id"]
+            print(f"  made the '{config.DRIVE_SIDE_NAME}' folder next to the Inbox")
+        return st["side_folder_id"]
 
     def delete_file(self, file_id):
         """Delete a raw recording from Drive for good (skips the Trash, which still uses space).

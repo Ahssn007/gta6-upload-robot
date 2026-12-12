@@ -16,6 +16,17 @@ def look():
     used, clips = set(st.get("used_files") or []), st.get("clips") or {}
     new = sorted(f["id"] for f in files if f["id"] not in used and f["id"] not in clips)
     work = bool(new) and ready and new != sorted(st.get("inbox_waiting") or [])
+    # Side activities: anything new and fully uploaded there is work too.
+    side = st.get("side_folder_id")
+    if side and not work:
+        try:
+            sfiles, sready = g.loose_files(side)
+            snew = [f for f in sfiles if f["id"] not in (st.get("side_done") or {})]
+            if snew and sready:
+                print(f"{len(snew)} side-activity recording(s) ready: starting a processing run.")
+                work = True
+        except Exception as exc:
+            print("  could not look in Side activities:", exc)
     if new and not ready:
         print(f"{len(new)} new file(s) in the Inbox, still arriving; looking again next hour.")
     elif work:

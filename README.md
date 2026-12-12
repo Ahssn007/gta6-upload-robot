@@ -154,3 +154,11 @@ description, so the result can be checked before anything is connected.
 - **Drive space:** a raw file is deleted for good (not to the Trash) once its video is on
   YouTube, processed, not blocked, and 2 hours old. Ahsan keeps the originals on his laptop.
   `Robot status.txt` shows free Drive space and what is still in the Inbox (with sizes).
+
+## Side activities: Shorts only
+
+Recordings dropped into the **Side activities** folder (inside "GTA 6 Recordings", next to
+the Inbox; the robot makes it) become Shorts only: about one per 7 minutes of footage, 1 to 4
+a file, pause menus cut. They are never numbered as Walkthrough parts and never go into a
+chapter playlist; they go to the Shorts playlist and link to the full walkthrough. Their raw
+files are deleted from Drive like the others once the Shorts are safely up.

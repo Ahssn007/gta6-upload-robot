@@ -144,3 +144,12 @@ OVERLAP_MIN_MATCH = float(os.environ.get("OVERLAP_MIN_MATCH", "0.8"))
 # Ahsan keeps the originals on his laptop (his choice, Dec 13).
 DELETE_RAW = os.environ.get("DELETE_RAW", "1") == "1"
 RAW_DELETE_AFTER_HOURS = 2
+
+# ---------- Side activities (Dec 13) ----------
+# Recordings Ahsan drops into the "Side activities" folder (next to the Inbox), e.g. a
+# robbery or gang fight from a finished save, become Shorts only: never a Walkthrough part,
+# never in a chapter playlist. About one Short per 7 minutes of footage, 1 to 4 per file.
+DRIVE_SIDE_NAME = "Side activities"
+SIDE_SECONDS_PER_SHORT = 420
+SIDE_MAX_SHORTS_PER_FILE = 4
+SIDE_FILES_PER_RUN = int(os.environ.get("SIDE_FILES_PER_RUN", "4"))

@@ -377,6 +377,11 @@ def daily(release=True):
         posted += 1
     # 3) Short clips (trophy videos and the like) become Shorts in the stock too.
     clips = process_clips(DriveSource(g), g, st, config.CLIP_SHORTS_PER_DAY) if time_left() else 0
+    # 3b) Side activities (robberies, gang fights from a finished save): Shorts only.
+    try:
+        clips += process_side(g, st, config.SIDE_FILES_PER_RUN) if time_left() else 0
+    except Exception as exc:
+        print("  side activities skipped this run:", exc)
     if not posted and not clips:
         print("Inbox has no new recording ready. No new videos made today.")
     state_mod.save(config.STATE_FILE, st)
@@ -919,6 +924,60 @@ def dry_run(local_dir, out_dir):
             state_mod.save(state_path, st)
         process_clips(src, None, st, 99, dry_out=out_dir)
     state_mod.save(state_path, st)
+
+
+def process_side(g, st, limit):
+    """Recordings in "Side activities" become Shorts only. Returns how many files were done."""
+    folder = g.side_folder(st)
+    files, ready = g.loose_files(folder)
+    done = st.setdefault("side_done", {})
+    for f in [f for f in files if f["id"] in done]:
+        g.move_to_processed(f["id"], folder)
+    todo = [f for f in files if f["id"] not in done]
+    if not todo:
+        return 0
+    if not ready:
+        print("Side-activity recordings are still arriving; waiting until they finish.")
+        return 0
+    from . import markers
+    work = os.path.join(config.WORK_DIR, "side")
+    count = 0
+    slots = [config.SHORT_1_TIME, config.SHORT_2_TIME]
+    shorts_pl = g.playlist(st, "shorts", "shorts")
+    full = st["playlists"].get("full")
+    url = "https://www.youtube.com/playlist?list=" + full if full else None
+    for f in todo[:limit]:
+        shutil.rmtree(work, ignore_errors=True)
+        os.makedirs(work)
+        ext = os.path.splitext(f["name"])[1].lower()
+        path = g.download(f["id"], os.path.join(work, f"side{ext}"))
+        menus = markers.menu_spans(path, step=2.0)
+        if menus:
+            print(f"  cutting the pause menu out in {len(menus)} place(s)")
+            path = media.cut_out(path, menus, os.path.join(work, "side-clean.mp4"), precise=False) or path
+        dur = media.duration(path)
+        n = max(1, min(config.SIDE_MAX_SHORTS_PER_FILE, round(dur / config.SIDE_SECONDS_PER_SHORT)))
+        print(f"== side activity {f['name']}: {round(dur / 60, 1)} min -> {n} Short(s)")
+        ids = done.setdefault(f["id"], [])  # saved as it goes: a crash never posts twice
+        for i, peak in enumerate(media.find_peaks(path, count=n)[len(ids):], start=len(ids)):
+            hook = texts.HOOKS[st["hook_index"] % len(texts.HOOKS)]
+            short = media.cut_short(path, peak, hook["en"], os.path.join(work, f"short{i}.mp4"))
+            titles = {lang: texts.short_title(lang, hook) for lang in texts.LANGS}
+            descs = {lang: texts.clip_description(lang, url) for lang in texts.LANGS}
+            sid = g.upload_video(short, titles, descs, is_short=True)
+            enqueue(st, sid, "short", slots[i % len(slots)], "side:" + f["name"])
+            g.add_to_playlist(shorts_pl, sid)
+            st["hook_index"] = (st["hook_index"] + 1) % len(texts.HOOKS)
+            ids.append(sid)
+            state_mod.save(config.STATE_FILE, st)
+        if ids:
+            cleanup.register_raw(st, f, ids[-1], "side")
+        g.move_to_processed(f["id"], folder)
+        state_mod.save(config.STATE_FILE, st)
+        count += 1
+        print(f"Done side activity {f['name']} -> Shorts {ids}")
+    shutil.rmtree(work, ignore_errors=True)
+    return count
 
 
 def _out(cmd):
