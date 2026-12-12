@@ -2,24 +2,24 @@
   "full": {
     "scheduled": 0,
     "ready": 0,
-    "in_review": 0,
-    "held": 0,
-    "total": 0
-  },
-  "short": {
-    "scheduled": 0,
-    "ready": 0,
     "in_review": 1,
     "held": 0,
     "total": 1
   },
-  "pace": "shorts only",
-  "full_days": 0,
-  "shorts_days": 0.5,
-  "days_left": 1,
+  "short": {
+    "scheduled": 0,
+    "ready": 0,
+    "in_review": 4,
+    "held": 0,
+    "total": 4
+  },
+  "pace": "stretched",
+  "full_days": 1,
+  "shorts_days": 2.0,
+  "days_left": 2,
   "low": true,
-  "inbox_files": 1,
-  "inbox_minutes": 3,
-  "checked": "2026-12-12T22:54+03:00",
+  "inbox_files": 0,
+  "inbox_minutes": 0,
+  "checked": "2026-12-13T00:21+03:00",
   "publish_mode": "private"
 }

@@ -1,18 +1,38 @@
 {
-  "next_part": 1,
-  "missions": {},
-  "playlists": {
-    "shorts": "PLFXTo9WR6jHM"
+  "next_part": 2,
+  "missions": {
+    "P1": {
+      "part": 1,
+      "chapter": null,
+      "mission": null,
+      "name": "",
+      "video_id": "qDAOYsDKIhA",
+      "shorts": [
+        "Lqc1T6Kjy4A",
+        "C0Jn0uB-OR8"
+      ],
+      "complete": true,
+      "uploaded_at": "2026-12-13T00:17:59.948948+03:00"
+    }
   },
-  "hook_index": 1,
-  "opener_index": 0,
-  "last_mission_key": null,
+  "playlists": {
+    "shorts": "PLFXTo9WR6jHM",
+    "full": "PLctPwv7NVC-I"
+  },
+  "hook_index": 4,
+  "opener_index": 1,
+  "last_mission_key": "P1",
   "skipped": {},
   "cursor": null,
   "mission_count": 0,
-  "used_files": [],
+  "used_files": [
+    "1m3zpjtzZ82DGwIgKE8kh8AweVc-Zhl0_",
+    "1P1NVQ0fhaYt8XjaphUxHUNP-rAsYV91A",
+    "1dYOYUDtvgRpmJc_R416IhsR_YsX9C4t0"
+  ],
   "clips": {
-    "1aqP88LazqrN_llMV5KrxCTCblDxSitn9": "UWCO5DPhtkU"
+    "1aqP88LazqrN_llMV5KrxCTCblDxSitn9": "UWCO5DPhtkU",
+    "1wmXZl9M2c4UqDtd3z1h28DUNzoGYM4bH": "I4GVpa7I7Zg"
   },
   "queue": [
     {
@@ -22,6 +42,46 @@
       "key": "clip:WhatsApp Video 2026-12-12 at 6.26.06 PM.mp4",
       "parent": null,
       "uploaded": "2026-12-12T16:01:12.472204+00:00",
+      "state": "waiting",
+      "reason": ""
+    },
+    {
+      "id": "qDAOYsDKIhA",
+      "kind": "full",
+      "slot": "12:00",
+      "key": "P1",
+      "parent": null,
+      "uploaded": "2026-12-12T21:17:51.978663+00:00",
+      "state": "waiting",
+      "reason": ""
+    },
+    {
+      "id": "Lqc1T6Kjy4A",
+      "kind": "short",
+      "slot": "13:00",
+      "key": "P1",
+      "parent": "qDAOYsDKIhA",
+      "uploaded": "2026-12-12T21:17:57.804143+00:00",
+      "state": "waiting",
+      "reason": ""
+    },
+    {
+      "id": "C0Jn0uB-OR8",
+      "kind": "short",
+      "slot": "20:00",
+      "key": "P1",
+      "parent": "qDAOYsDKIhA",
+      "uploaded": "2026-12-12T21:17:59.707602+00:00",
+      "state": "waiting",
+      "reason": ""
+    },
+    {
+      "id": "I4GVpa7I7Zg",
+      "kind": "short",
+      "slot": "13:00",
+      "key": "clip:Grand Theft Auto VI_20261212221845.webm",
+      "parent": null,
+      "uploaded": "2026-12-12T21:21:35.429949+00:00",
       "state": "waiting",
       "reason": ""
     }
