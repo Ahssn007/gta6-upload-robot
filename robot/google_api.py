@@ -1,0 +1,190 @@
+"""Google Drive and YouTube calls."""
+import datetime as dt
+import io
+
+from google.oauth2.credentials import Credentials
+from googleapiclient.discovery import build
+from googleapiclient.http import MediaFileUpload, MediaIoBaseDownload
+
+from . import config, texts
+from .names import NAME_RE, VIDEO_EXT
+
+FOLDER_MIME = "application/vnd.google-apps.folder"
+
+
+def credentials(refresh_token=None):
+    missing = [k for k in ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN")
+               if not getattr(config, k)]
+    if missing:
+        raise SystemExit("Missing secrets: " + ", ".join(missing))
+    return Credentials(None, refresh_token=refresh_token or config.GOOGLE_REFRESH_TOKEN,
+                       token_uri="https://oauth2.googleapis.com/token",
+                       client_id=config.GOOGLE_CLIENT_ID,
+                       client_secret=config.GOOGLE_CLIENT_SECRET, scopes=config.SCOPES)
+
+
+class Google:
+    def __init__(self):
+        creds = credentials()
+        drive_creds = credentials(config.DRIVE_REFRESH_TOKEN) if config.DRIVE_REFRESH_TOKEN else creds
+        self.drive = build("drive", "v3", credentials=drive_creds, cache_discovery=False)
+        self.yt = build("youtube", "v3", credentials=creds, cache_discovery=False)
+        self.analytics = build("youtubeAnalytics", "v2", credentials=creds, cache_discovery=False)
+        self.check_channel()
+
+    def check_channel(self):
+        mine = self.yt.channels().list(part="id", mine=True).execute().get("items", [])
+        ids = [c["id"] for c in mine]
+        if config.YOUTUBE_CHANNEL_ID not in ids:
+            raise SystemExit(f"Signed in to channel {ids}, expected {config.YOUTUBE_CHANNEL_ID}. "
+                             "Nothing uploaded.")
+
+    # ---------- Drive ----------
+    def _list(self, q, fields="files(id,name,mimeType,modifiedTime,createdTime,size)"):
+        items, token = [], None
+        while True:
+            resp = self.drive.files().list(q=q, fields="nextPageToken," + fields, pageSize=200,
+                                           pageToken=token, orderBy="name").execute()
+            items += resp.get("files", [])
+            token = resp.get("nextPageToken")
+            if not token:
+                return items
+
+    def mission_folders(self):
+        """Ready mission folders in the Inbox, sorted by chapter then mission."""
+        folders = self._list(f"'{config.DRIVE_INBOX_ID}' in parents and trashed=false "
+                             f"and mimeType='{FOLDER_MIME}'")
+        now = dt.datetime.now(dt.timezone.utc)
+        ready, problems = [], {}
+        for f in folders:
+            match = NAME_RE.match(f["name"])
+            if not match:
+                problems[f["name"]] = "name doesn't start with C<chapter> M<mission>"
+                continue
+            files = [x for x in self._list(f"'{f['id']}' in parents and trashed=false")
+                     if x["name"].lower().endswith(VIDEO_EXT)]
+            if not files:
+                continue
+            newest = max(dt.datetime.fromisoformat(x["modifiedTime"].replace("Z", "+00:00"))
+                         for x in files)
+            if now - newest < dt.timedelta(minutes=config.FOLDER_QUIET_MINUTES):
+                continue  # still uploading
+            ready.append({
+                "id": f["id"], "folder_name": f["name"],
+                "chapter": int(match.group(1)), "mission": int(match.group(2)),
+                "name": match.group(3).strip(),
+                # PS5 file names carry the recording time, so name order is time order.
+                "files": sorted(files, key=lambda x: (x["name"], x.get("createdTime", ""))),
+            })
+        ready.sort(key=lambda r: (r["chapter"], r["mission"]))
+        return ready, problems
+
+    def download(self, file_id, path):
+        request = self.drive.files().get_media(fileId=file_id)
+        with io.FileIO(path, "wb") as fh:
+            downloader = MediaIoBaseDownload(fh, request, chunksize=64 * 1024 * 1024)
+            done = False
+            while not done:
+                status, done = downloader.next_chunk()
+                if status:
+                    print(f"  download {int(status.progress() * 100)}%")
+        return path
+
+    def move_to_processed(self, folder_id):
+        self.drive.files().update(fileId=folder_id, addParents=config.DRIVE_PROCESSED_ID,
+                                  removeParents=config.DRIVE_INBOX_ID, fields="id").execute()
+
+    # ---------- YouTube ----------
+    def upload_video(self, path, titles, descriptions, publish_at, is_short=False):
+        body = {
+            "snippet": {
+                "title": titles["en"], "description": descriptions["en"],
+                "tags": texts.TAGS + (["shorts"] if is_short else []),
+                "categoryId": "20",  # Gaming
+                "defaultLanguage": "en", "defaultAudioLanguage": "en",
+            },
+            "status": {"privacyStatus": "private", "selfDeclaredMadeForKids": False,
+                       "embeddable": True},
+            "localizations": {lang: {"title": titles[lang], "description": descriptions[lang]}
+                              for lang in texts.LANGS if lang != "en"},
+        }
+        if config.PUBLISH_MODE == "schedule" and publish_at:
+            body["status"]["publishAt"] = publish_at.astimezone(dt.timezone.utc).strftime(
+                "%Y-%m-%dT%H:%M:%S.000Z")
+        media = MediaFileUpload(path, chunksize=64 * 1024 * 1024, resumable=True,
+                                mimetype="video/mp4")
+        request = self.yt.videos().insert(part="snippet,status,localizations", body=body,
+                                          media_body=media)
+        response = None
+        while response is None:
+            status, response = request.next_chunk()
+            if status:
+                print(f"  upload {int(status.progress() * 100)}%")
+        print("  uploaded", response["id"])
+        return response["id"]
+
+    def set_thumbnail(self, video_id, jpg):
+        try:
+            self.yt.thumbnails().set(videoId=video_id,
+                                     media_body=MediaFileUpload(jpg, mimetype="image/jpeg")).execute()
+        except Exception as exc:  # needs a phone-verified channel
+            print("  thumbnail not set:", exc)
+
+    def add_captions(self, video_id, srt_path, lang="en", name="English"):
+        self.yt.captions().insert(
+            part="snippet",
+            body={"snippet": {"videoId": video_id, "language": lang, "name": name,
+                              "isDraft": False}},
+            media_body=MediaFileUpload(srt_path, mimetype="application/octet-stream"),
+        ).execute()
+
+    def playlist(self, state, key, kind, chapter=None):
+        if key in state["playlists"]:
+            return state["playlists"][key]
+        titles = {lang: texts.playlist_title(kind, lang, chapter) for lang in texts.LANGS}
+        body = {
+            "snippet": {"title": titles["en"], "defaultLanguage": "en",
+                        "description": texts.CHANNEL_DESCRIPTION["en"].split("\n")[0]},
+            "status": {"privacyStatus": "public"},
+            "localizations": {lang: {"title": titles[lang],
+                                     "description": texts.CHANNEL_DESCRIPTION[lang].split("\n")[0]}
+                              for lang in texts.LANGS if lang != "en"},
+        }
+        resp = self.yt.playlists().insert(part="snippet,status,localizations", body=body).execute()
+        state["playlists"][key] = resp["id"]
+        return resp["id"]
+
+    def add_to_playlist(self, playlist_id, video_id):
+        self.yt.playlistItems().insert(part="snippet", body={"snippet": {
+            "playlistId": playlist_id,
+            "resourceId": {"kind": "youtube#video", "videoId": video_id}}}).execute()
+
+    def setup_channel(self):
+        """One time: channel description and keywords in all three languages."""
+        me = self.yt.channels().list(part="brandingSettings,localizations", mine=True).execute()
+        channel = me["items"][0]
+        branding = channel.get("brandingSettings", {})
+        branding.setdefault("channel", {})
+        branding["channel"].update({"description": texts.CHANNEL_DESCRIPTION["en"],
+                                    "keywords": texts.CHANNEL_KEYWORDS,
+                                    "defaultLanguage": "en"})
+        localizations = {lang: {"title": "GTA 6 Gameplay by Ahsan",
+                                "description": texts.CHANNEL_DESCRIPTION[lang]}
+                         for lang in texts.LANGS if lang != "en"}
+        self.yt.channels().update(part="brandingSettings,localizations", body={
+            "id": channel["id"], "brandingSettings": branding,
+            "localizations": localizations}).execute()
+        return channel["id"]
+
+    def weekly_numbers(self, days=7):
+        end = dt.date.today()
+        start = end - dt.timedelta(days=days)
+        report = self.analytics.reports().query(
+            ids="channel==MINE", startDate=start.isoformat(), endDate=end.isoformat(),
+            metrics="views,estimatedMinutesWatched,averageViewDuration,subscribersGained,subscribersLost",
+            dimensions="video", sort="-views", maxResults=25).execute()
+        totals = self.analytics.reports().query(
+            ids="channel==MINE", startDate=(end - dt.timedelta(days=365)).isoformat(),
+            endDate=end.isoformat(),
+            metrics="estimatedMinutesWatched,subscribersGained,subscribersLost").execute()
+        return report, totals

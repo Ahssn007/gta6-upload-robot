@@ -1,0 +1,55 @@
+name: Daily upload
+
+on:
+  schedule:
+    - cron: "0 7 * * *"   # 10:00 AM Riyadh, every day
+  workflow_dispatch: {}    # "Run workflow" button for a manual run
+
+permissions:
+  contents: write          # to save state/state.json back to the repo
+
+concurrency:
+  group: upload-robot
+  cancel-in-progress: false
+
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space for big recordings
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+
+      - name: Install ffmpeg and fonts
+        run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg fonts-dejavu-core
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: whisper-base
+
+      - name: Process and upload the next mission
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+          DRIVE_REFRESH_TOKEN: ${{ secrets.DRIVE_REFRESH_TOKEN }}
+          PUBLISH_MODE: ${{ vars.PUBLISH_MODE || 'schedule' }}
+        run: python -m robot.run daily
+
+      - name: Save the robot's memory
+        if: always()
+        run: |
+          git config user.name "upload-robot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state
+          git diff --cached --quiet || (git commit -m "Robot state after daily run" && git push)

@@ -1,0 +1,6 @@
+work/
+dry-run-output/
+__pycache__/
+*.pyc
+client_secret*.json
+token*.json

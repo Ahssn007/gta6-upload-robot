@@ -1,0 +1,157 @@
+"""Video work with ffmpeg: join parts, find action peaks, cut Shorts, make thumbnails."""
+import json
+import os
+import shutil
+import subprocess
+
+import numpy as np
+
+from . import config
+
+
+def run(cmd):
+    print("+", " ".join(str(c) for c in cmd[:6]), "..." if len(cmd) > 6 else "")
+    subprocess.run(cmd, check=True)
+
+
+def duration(path):
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", path],
+        check=True, capture_output=True, text=True).stdout
+    return float(json.loads(out)["format"]["duration"])
+
+
+def join_parts(parts, out_path):
+    """Join the PS5 parts in order. Fast copy first; re-encode if the parts differ."""
+    if len(parts) == 1:
+        shutil.move(parts[0], out_path)
+        return out_path
+    list_file = out_path + ".txt"
+    with open(list_file, "w", encoding="utf-8") as f:
+        for p in parts:
+            f.write("file '" + os.path.abspath(p).replace("'", "'\\''") + "'\n")
+    try:
+        run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", list_file,
+             "-c", "copy", "-movflags", "+faststart", out_path])
+    except subprocess.CalledProcessError:
+        print("Fast join failed, re-encoding the parts")
+        run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", list_file,
+             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-b:a", "192k",
+             "-movflags", "+faststart", out_path])
+    os.remove(list_file)
+    for p in parts:
+        if os.path.exists(p):
+            os.remove(p)
+    return out_path
+
+
+def loudness_curve(path, rate=8000):
+    """Loudness for each second of the video (game audio)."""
+    proc = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", path, "-vn", "-ac", "1", "-ar", str(rate),
+         "-f", "s16le", "-"], check=True, capture_output=True)
+    samples = np.frombuffer(proc.stdout, dtype=np.int16).astype(np.float32)
+    seconds = len(samples) // rate
+    if seconds == 0:
+        return np.zeros(0)
+    samples = samples[: seconds * rate].reshape(seconds, rate)
+    rms = np.sqrt(np.mean(samples ** 2, axis=1) + 1e-9)
+    return 20 * np.log10(rms + 1e-9)
+
+
+def find_peaks(path, count=config.SHORTS_PER_MISSION):
+    """Seconds where the action is loudest for a sustained stretch, far apart."""
+    curve = loudness_curve(path)
+    total = len(curve)
+    if total < config.SHORT_SECONDS + 2:
+        return [max(total // 2, 0)] if total else []
+    window = 8
+    smooth = np.convolve(curve, np.ones(window) / window, mode="same")
+    edge = min(config.SKIP_EDGE_SECONDS, total // 10)
+    order = np.argsort(smooth)[::-1]
+    peaks = []
+    for sec in order:
+        sec = int(sec)
+        if sec < edge or sec > total - edge:
+            continue
+        if all(abs(sec - p) >= config.PEAK_MIN_GAP_SECONDS for p in peaks):
+            peaks.append(sec)
+        if len(peaks) == count:
+            break
+    return sorted(peaks, key=lambda s: -smooth[s])  # strongest first
+
+
+def _escape_filter_path(p):
+    return p.replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
+
+
+def _wrap(text, width=16):
+    """One line if short, otherwise two lines split near the middle."""
+    if len(text) <= width:
+        return [text]
+    words = text.split()
+    best = min(range(1, len(words)),
+               key=lambda i: abs(len(" ".join(words[:i])) - len(" ".join(words[i:]))),
+               default=1)
+    return [" ".join(words[:best]), " ".join(words[best:])]
+
+
+def cut_short(src, peak, hook_text, out_path):
+    """A vertical 1080x1920 Short around a peak, blurred fill, hook text on top."""
+    total = duration(src)
+    start = max(0.0, min(peak - config.SHORT_LEAD_SECONDS, total - config.SHORT_SECONDS))
+    font = _escape_filter_path(config.FONT_FILE)
+    lines = _wrap(hook_text.upper())
+    size = 84 if max(len(x) for x in lines) <= 16 else 70
+    texts, temp_files = [], []
+    for i, line in enumerate(lines):
+        path = f"{out_path}.hook{i}.txt"
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(line)
+        temp_files.append(path)
+        y = f"h*0.14+{i}*{int(size * 1.25)}"
+        texts.append(
+            f"drawtext=fontfile='{font}':textfile='{_escape_filter_path(os.path.abspath(path))}':"
+            f"fontsize={size}:fontcolor=white:borderw=6:bordercolor=black:"
+            f"x=(w-text_w)/2:y={y}:enable='lt(t,{config.HOOK_ON_SCREEN_SECONDS})'")
+    vf = (
+        "[0:v]split[a][b];"
+        "[a]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=25:2[bg];"
+        "[b]scale=1080:-2[fg];"
+        "[bg][fg]overlay=(W-w)/2:(H-h)/2," + ",".join(texts) + ",fps=30,format=yuv420p[v]"
+    )
+    run(["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.2f}", "-t", str(config.SHORT_SECONDS),
+         "-i", src, "-filter_complex", vf, "-map", "[v]", "-map", "0:a?",
+         "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-c:a", "aac", "-b:a", "160k",
+         "-movflags", "+faststart", out_path])
+    for path in temp_files:
+        os.remove(path)
+    return out_path
+
+
+def make_thumbnail(src, at_second, chapter, mission, name, out_path):
+    """1280x720 JPEG: an action frame with big chapter/mission text."""
+    line1 = _escape_filter_path(f"CHAPTER {chapter} · MISSION {mission}")
+    text_file = out_path + ".name.txt"
+    with open(text_file, "w", encoding="utf-8") as f:
+        f.write((name or "").upper()[:28])
+    font = _escape_filter_path(config.FONT_FILE)
+    name_path = _escape_filter_path(os.path.abspath(text_file))
+    vf = (
+        "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,"
+        "eq=contrast=1.15:saturation=1.3,"
+        "drawbox=x=0:y=ih-230:w=iw:h=230:color=black@0.55:t=fill,"
+        f"drawtext=fontfile='{font}':text='{line1}':fontsize=64:fontcolor=#FFD400:"
+        "borderw=4:bordercolor=black:x=50:y=h-205,"
+        f"drawtext=fontfile='{font}':textfile='{name_path}':fontsize=84:fontcolor=white:"
+        "borderw=5:bordercolor=black:x=50:y=h-125"
+    )
+    run(["ffmpeg", "-y", "-v", "error", "-ss", f"{max(at_second, 0):.2f}", "-i", src,
+         "-frames:v", "1", "-vf", vf, "-q:v", "3", out_path])
+    os.remove(text_file)
+    return out_path
+
+
+def extract_audio_wav(src, out_path):
+    run(["ffmpeg", "-y", "-v", "error", "-i", src, "-vn", "-ac", "1", "-ar", "16000", out_path])
+    return out_path
