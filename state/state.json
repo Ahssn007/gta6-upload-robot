@@ -133,5 +133,6 @@
     }
   },
   "raw_seq": 5,
-  "inbox_waiting": []
+  "inbox_waiting": [],
+  "tail_key": "P1"
 }
