@@ -8,9 +8,11 @@ SHORT_1_TIME = "13:00"
 FULL_MISSION_TIME = "12:00"   # before both Shorts, so their link works
 SHORT_2_TIME = "20:00"
 
-# "private" (default for now): upload private and leave it there, so the first
-# videos can be checked. "schedule": private with a publish time (needs Google's
-# audit of the app); switch with the GitHub variable PUBLISH_MODE.
+# Every video is uploaded PRIVATE with no publish time. A later run gives it a
+# publish time only after its checks pass (see robot/run.py release_ready):
+# "private" (default for now): never give publish times; everything stays private.
+# "schedule": give publish times to checked videos (needs Google's audit of the
+# app first); switch with the GitHub variable PUBLISH_MODE.
 PUBLISH_MODE = os.environ.get("PUBLISH_MODE", "private")
 
 # Missions processed per run. 1 keeps "one full mission a day" and stays well
@@ -77,3 +79,13 @@ LABELS_FILE = os.environ.get("LABELS_FILE", "state/labels.json")
 # Short clips (like PS5 trophy videos) become Shorts on their own, never full videos.
 CLIP_MAX_SECONDS = 90
 CLIP_SHORTS_PER_DAY = 2         # only on days without a new full video
+
+# ---------- Copyright check before anything goes public ----------
+# A video waits at least this long after upload, so YouTube's copyright scan has run.
+CHECK_WAIT_HOURS = 12
+# The API only shows claims that block a video. Ordinary claims (like a song in the
+# game's radio) show only in YouTube Studio's Copyright column. While this is on, a video
+# is released only once its id is listed in state/cleared.json, which Claude writes
+# after looking at Studio. Turn off with the GitHub variable REQUIRE_COPYRIGHT_REVIEW=0.
+REQUIRE_COPYRIGHT_REVIEW = os.environ.get("REQUIRE_COPYRIGHT_REVIEW", "1") == "1"
+CLEARED_FILE = os.environ.get("CLEARED_FILE", "state/cleared.json")

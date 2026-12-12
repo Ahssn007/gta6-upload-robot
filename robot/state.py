@@ -15,6 +15,9 @@ DEFAULT = {
     "mission_count": 0,      # missions found so far (by their end screen)
     "used_files": [],        # Drive ids of recordings fully posted (moved to Processed)
     "clips": {},             # Drive id of a short clip -> its Short's video id
+    # Every upload, in order, waiting for its copyright check before getting a publish time.
+    # {"id", "kind": "full"|"short", "slot", "parent", "key", "uploaded", "state", "reason"}
+    "queue": [],
     "notes": [],             # things Claude should look at or ask Ahsan about
 }
 

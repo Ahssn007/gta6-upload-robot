@@ -36,8 +36,23 @@ names are added from `state/labels.json` once known:
 `{"missions": {"3": {"chapter": 1, "name": "Welcome to Vice City"}}}`.
 Folders named like `C1 M1 Mission name` still work too.
 
-Uploads stay private while `PUBLISH_MODE` is `private` (the default). Set the GitHub variable
-`PUBLISH_MODE` to `schedule` to give them publish times.
+## Copyright check before anything goes public
+
+Every video and Short is uploaded **private, with no publish time**. Each daily run first looks
+at earlier uploads and gives a publish time only to those that passed every check:
+
+1. At least 12 hours since upload, so YouTube's copyright scan has run.
+2. The API shows it processed, not rejected, and not blocked in any country. A video that fails
+   is marked **held** with a note; it waits until the claimed part is fixed in YouTube Studio
+   (Erase song or Trim), which keeps the same video and its views.
+3. Ordinary claims (for example a radio song) show only in Studio's Copyright column, not in the
+   API. So while `REQUIRE_COPYRIGHT_REVIEW` is on (default), a video also needs its id in
+   `state/cleared.json`, written by Claude after looking at Studio.
+4. A Short goes out only after the full video it links to, and never two videos in one slot
+   (full video 12 PM, Shorts 1 PM and 8 PM).
+
+While `PUBLISH_MODE` is `private` (the default) nothing gets a publish time at all. Set the
+GitHub variable `PUBLISH_MODE` to `schedule` once Google has audited the app.
 
 Nothing is posted twice: a video is recorded as soon as its full upload is done.
 

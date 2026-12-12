@@ -118,7 +118,9 @@ class Google:
                                   removeParents=config.DRIVE_INBOX_ID, fields="id").execute()
 
     # ---------- YouTube ----------
-    def upload_video(self, path, titles, descriptions, publish_at, is_short=False):
+    def upload_video(self, path, titles, descriptions, is_short=False):
+        """Always uploads PRIVATE with no publish time. Publishing is a separate step
+        (release) that only happens after the video passed its checks."""
         body = {
             "snippet": {
                 "title": titles["en"], "description": descriptions["en"],
@@ -131,9 +133,6 @@ class Google:
             "localizations": {lang: {"title": titles[lang], "description": descriptions[lang]}
                               for lang in texts.LANGS if lang != "en"},
         }
-        if config.PUBLISH_MODE == "schedule" and publish_at:
-            body["status"]["publishAt"] = publish_at.astimezone(dt.timezone.utc).strftime(
-                "%Y-%m-%dT%H:%M:%S.000Z")
         media = MediaFileUpload(path, chunksize=64 * 1024 * 1024, resumable=True,
                                 mimetype="video/mp4")
         request = self.yt.videos().insert(part="snippet,status,localizations", body=body,
@@ -145,6 +144,46 @@ class Google:
                 print(f"  upload {int(status.progress() * 100)}%")
         print("  uploaded", response["id"])
         return response["id"]
+
+    def check_videos(self, video_ids):
+        """What the API shows about each private upload: processing, rejection, blocks.
+
+        Returns {id: (state, reason)} with state "ok", "wait" or "problem". The API does not
+        show ordinary Content ID claims (those are only in YouTube Studio), so a claim that
+        doesn't block the video is caught by the review in Studio, not here."""
+        out = {}
+        for i in range(0, len(video_ids), 50):
+            chunk = video_ids[i:i + 50]
+            resp = self.yt.videos().list(part="status,contentDetails", id=",".join(chunk)).execute()
+            found = {v["id"]: v for v in resp.get("items", [])}
+            for vid in chunk:
+                v = found.get(vid)
+                if not v:
+                    out[vid] = ("problem", "video not found (removed?)")
+                    continue
+                st, cd = v.get("status", {}), v.get("contentDetails", {})
+                up = st.get("uploadStatus")
+                if up == "rejected":
+                    out[vid] = ("problem", f"rejected by YouTube: {st.get('rejectionReason')}")
+                elif up == "failed":
+                    out[vid] = ("problem", f"upload failed: {st.get('failureReason')}")
+                elif up in ("uploaded",):
+                    out[vid] = ("wait", "still processing")
+                elif (cd.get("regionRestriction") or {}).get("blocked"):
+                    blocked = cd["regionRestriction"]["blocked"]
+                    out[vid] = ("problem", f"blocked in {len(blocked)} countries (likely a copyright claim)")
+                elif (cd.get("regionRestriction") or {}).get("allowed") is not None:
+                    out[vid] = ("problem", "only allowed in some countries (likely a copyright claim)")
+                else:
+                    out[vid] = ("ok", "")
+        return out
+
+    def release(self, video_id, publish_at):
+        """Give a checked private video its publish time (YouTube makes it public then)."""
+        when = publish_at.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        self.yt.videos().update(part="status", body={"id": video_id, "status": {
+            "privacyStatus": "private", "publishAt": when, "selfDeclaredMadeForKids": False,
+            "embeddable": True, "license": "youtube", "publicStatsViewable": True}}).execute()
 
     def set_thumbnail(self, video_id, jpg):
         try:

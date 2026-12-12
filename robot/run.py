@@ -96,7 +96,8 @@ def publish(g, st, joined, work, key, c, m, name, after_full_upload=None):
     links = video_links(st, c)
     descriptions = {lang: texts.mission_description(lang, st["opener_index"], n, c, m, name, links)
                     for lang in texts.LANGS}
-    video_id = g.upload_video(joined, pkg["titles"], descriptions, next_slot(config.FULL_MISSION_TIME))
+    video_id = g.upload_video(joined, pkg["titles"], descriptions)
+    enqueue(st, video_id, "full", config.FULL_MISSION_TIME, key)
     g.set_thumbnail(video_id, pkg["thumbnail"])
     if pkg["srt"]:
         try:
@@ -119,8 +120,8 @@ def publish(g, st, joined, work, key, c, m, name, after_full_upload=None):
     for i, short in enumerate(pkg["shorts"]):
         titles = {lang: texts.short_title(lang, short["hook"]) for lang in texts.LANGS}
         descs = {lang: texts.short_description(lang, url, n, c, m, name) for lang in texts.LANGS}
-        sid = g.upload_video(short["path"], titles, descs, next_slot(slots[i % len(slots)]),
-                             is_short=True)
+        sid = g.upload_video(short["path"], titles, descs, is_short=True)
+        enqueue(st, sid, "short", slots[i % len(slots)], key, parent=video_id)
         g.add_to_playlist(shorts_pl, sid)
         short_ids.append(sid)
     st["missions"][key].update({"shorts": short_ids, "complete": True,
@@ -129,6 +130,82 @@ def publish(g, st, joined, work, key, c, m, name, after_full_upload=None):
     st["opener_index"] += 1
     st["last_mission_key"] = key
     print(f"Done {key}: {pkg['titles']['en']} -> full {video_id}, shorts {short_ids}")
+
+
+def enqueue(st, video_id, kind, slot, key, parent=None):
+    st.setdefault("queue", []).append({
+        "id": video_id, "kind": kind, "slot": slot, "key": key, "parent": parent,
+        "uploaded": dt.datetime.now(dt.timezone.utc).isoformat(), "state": "waiting", "reason": ""})
+
+
+def load_cleared():
+    try:
+        with open(config.CLEARED_FILE, encoding="utf-8") as f:
+            return set(json.load(f).get("videos", []))
+    except (OSError, ValueError):
+        return set()
+
+
+def release_ready(g, st):
+    """Give publish times only to private uploads whose copyright check is clear.
+
+    Order matters: a Short that links to a full video waits for that video. At most one
+    full video (12 PM) and two Shorts (1 PM, 8 PM) get a publish time per run."""
+    queue = st.setdefault("queue", [])
+    open_ = [e for e in queue if e["state"] in ("waiting", "held")]
+    if not open_:
+        return
+    now = dt.datetime.now(dt.timezone.utc)
+    checks = g.check_videos([e["id"] for e in open_])
+    cleared = load_cleared()
+    by_id = {e["id"]: e for e in queue}
+    for e in open_:
+        state, reason = checks.get(e["id"], ("wait", "no answer"))
+        if state == "problem" and e["state"] != "held":
+            e["state"], e["reason"] = "held", reason
+            note(st, f"HELD {e['kind']} {e['id']} ({e['key']}): {reason}. Fix it in YouTube Studio "
+                     "(Erase song or Trim) before it can go public.")
+        elif e["state"] == "held" and state == "ok" and e["id"] in cleared:
+            e["state"], e["reason"] = "waiting", ""  # fixed in Studio and checked again
+    if config.PUBLISH_MODE != "schedule":
+        print(f"{len([e for e in queue if e['state'] == 'waiting'])} private video(s) waiting; "
+              "PUBLISH_MODE is 'private', so none get a publish time.")
+        return
+    full_left, slots_left = 1, [config.SHORT_1_TIME, config.SHORT_2_TIME]
+    for e in queue:
+        if e["state"] != "waiting":
+            continue
+        age = now - dt.datetime.fromisoformat(e["uploaded"])
+        if age < dt.timedelta(hours=config.CHECK_WAIT_HOURS):
+            continue
+        if checks.get(e["id"], ("wait",))[0] != "ok":
+            continue
+        if e.get("parent") and by_id.get(e["parent"], {}).get("state") != "released":
+            continue
+        if config.REQUIRE_COPYRIGHT_REVIEW and e["id"] not in cleared:
+            continue
+        if e["kind"] == "full":
+            if not full_left:
+                continue
+            slot = config.FULL_MISSION_TIME
+            full_left -= 1
+        else:
+            if not slots_left:
+                continue
+            slot = slots_left.pop(0)
+        when = next_slot(slot)
+        taken = {x.get("publish_at") for x in queue if x["state"] == "released"}
+        parent_at = by_id.get(e.get("parent"), {}).get("publish_at")
+        # Never two videos in one slot, and a Short only after the video it links to.
+        while when.isoformat() in taken or (parent_at and when <= dt.datetime.fromisoformat(parent_at)):
+            when += dt.timedelta(days=1)
+        g.release(e["id"], when)
+        e["state"], e["publish_at"] = "released", when.isoformat()
+        print(f"Released {e['kind']} {e['id']} ({e['key']}) for {when:%Y-%m-%d %H:%M} Riyadh")
+    left = [e for e in queue if e["state"] == "waiting"]
+    if left:
+        need = [e["id"] for e in left if config.REQUIRE_COPYRIGHT_REVIEW and e["id"] not in cleared]
+        print(f"{len(left)} video(s) still private; {len(need)} wait for the copyright review in Studio.")
 
 
 def daily():
@@ -142,6 +219,9 @@ def daily():
         if not info.get("complete", True):
             print(f"WARNING {key} stopped halfway last time (full video {info.get('video_id')}); "
                   "check it by hand.")
+    # 0) Publish times only for earlier uploads whose copyright check is clear.
+    release_ready(g, st)
+    state_mod.save(config.STATE_FILE, st)
     posted = 0
     # 1) Mission folders named "C1 M1 Name", if Ahsan ever makes them.
     folders, problems = g.mission_folders()
@@ -265,8 +345,8 @@ def process_clips(src, g, st, limit, dry_out=None):
             print("  clip Short:", out, titles["en"])
             sid = "dry-run"
         else:
-            sid = g.upload_video(short, titles, descs, next_slot(slots[posted % len(slots)]),
-                                 is_short=True)
+            sid = g.upload_video(short, titles, descs, is_short=True)
+            enqueue(st, sid, "short", slots[posted % len(slots)], "clip:" + f["name"])
             shorts_pl = g.playlist(st, "shorts", "shorts")
             g.add_to_playlist(shorts_pl, sid)
         done_ids[f["id"]] = sid
