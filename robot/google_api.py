@@ -337,6 +337,18 @@ class Google:
             "playlistId": playlist_id,
             "resourceId": {"kind": "youtube#video", "videoId": video_id}}}).execute()
 
+    def set_banner(self, png_path):
+        """Upload the channel banner (2560x1440, under 6 MB) and put it on the channel."""
+        url = self.yt.channelBanners().insert(
+            media_body=MediaFileUpload(png_path, mimetype="image/png")).execute()["url"]
+        me = self.yt.channels().list(part="brandingSettings", mine=True).execute()["items"][0]
+        branding = me.get("brandingSettings", {})
+        branding.setdefault("image", {})["bannerExternalUrl"] = url
+        self.yt.channels().update(part="brandingSettings",
+                                  body={"id": me["id"], "brandingSettings": branding}).execute()
+        check = self.yt.channels().list(part="brandingSettings", mine=True).execute()["items"][0]
+        return url, (check.get("brandingSettings", {}).get("image") or {}).get("bannerExternalUrl")
+
     def setup_channel(self):
         """One time: channel description and keywords in all three languages."""
         me = self.yt.channels().list(part="brandingSettings,localizations", mine=True).execute()

@@ -1067,7 +1067,7 @@ def weekly():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("command", choices=["daily", "process", "look", "dry-run", "setup-channel",
-                                        "weekly", "probe"])
+                                        "weekly", "probe", "banner"])
     ap.add_argument("--local", help="dry-run: a folder of loose recordings, or one named 'C1 M1 Name'")
     ap.add_argument("--out", default="dry-run-output")
     args = ap.parse_args()
@@ -1089,6 +1089,11 @@ def main():
         weekly()
     elif args.command == "probe":
         probe()
+    elif args.command == "banner":
+        from .google_api import Google
+        url, now = Google().set_banner("assets/channel-banner.png")
+        print("Banner uploaded:", url)
+        print("Channel banner now:", now)
 
 
 if __name__ == "__main__":
