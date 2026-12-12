@@ -733,6 +733,60 @@ def dry_run(local_dir, out_dir):
     state_mod.save(state_path, st)
 
 
+def _out(cmd):
+    import subprocess
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    return (r.stdout or "") + (r.stderr or "")
+
+
+def probe():
+    """Look at every loose Inbox file without posting anything: length, picture size,
+    whether it decodes, the time read from its name, how the robot would group it, and
+    a sheet of 8 frames. Pictures and a text report go to 'Robot checks' in Drive."""
+    from .google_api import Google
+    g = Google()
+    st = state_mod.load(config.STATE_FILE)
+    files, ready = DriveSource(g).files()
+    work = os.path.join(config.WORK_DIR, "probe")
+    shutil.rmtree(work, ignore_errors=True)
+    os.makedirs(work)
+    stamp = dt.datetime.now(TZ).strftime("%Y%m%d-%H%M")
+    lines = [f"Inbox probe {stamp} Riyadh. Inbox quiet for 30 min: {ready}", ""]
+    for i, f in enumerate(files):
+        ext = os.path.splitext(f["name"])[1].lower()
+        path = g.download(f["id"], os.path.join(work, f"f{i}{ext}"))
+        info = _out(["ffprobe", "-v", "error", "-show_entries",
+                          "stream=codec_type,codec_name,width,height,r_frame_rate:format=duration",
+                          "-of", "compact", path])
+        try:
+            dur = media.duration(path)
+        except Exception as exc:
+            dur = 0.0
+            lines.append(f"   (length not readable: {exc})")
+        check = _out(["ffmpeg", "-v", "error", "-xerror", "-i", path, "-t", "600", "-f", "null", "-"])
+        kind = ("clip -> its own Short" if is_clip(f) else
+                f"footage, joined set {f['trimmed_set'][:6]}" if f.get("trimmed_set") else
+                "footage (long run)" if f.get("in_long_run") else "footage")
+        lines += [f"{i}. {f['name']}",
+                  f"   length {dur:.1f} s (Drive says {f.get('duration')}), recorded {f['recorded']:%Y-%m-%d %H:%M:%S %Z}",
+                  f"   {info.strip()}",
+                  f"   decode check: {'ok' if not check.strip() else check.strip()[:300]}",
+                  f"   robot sees it as: {kind}", ""]
+        sheet = os.path.join(work, f"probe-{stamp}-{i}.jpg")
+        step = max(dur / 8, 1)
+        _out(["ffmpeg", "-v", "error", "-y", "-i", path, "-vf",
+                   f"fps=1/{step:.3f},scale=480:-2,tile=4x2", "-frames:v", "1", sheet])
+        if os.path.exists(sheet):
+            g.put_check_file(st, sheet, "image/jpeg")
+        os.remove(path)
+    report = os.path.join(work, f"probe-{stamp}.txt")
+    with open(report, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+    print("\n".join(lines))
+    g.put_check_file(st, report, "text/plain")
+    state_mod.save(config.STATE_FILE, st)
+
+
 def weekly():
     if not config.GOOGLE_REFRESH_TOKEN:
         print("Google keys are not in GitHub Secrets yet (see SETUP.md).")
@@ -757,7 +811,7 @@ def weekly():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("command", choices=["daily", "dry-run", "setup-channel", "weekly"])
+    ap.add_argument("command", choices=["daily", "dry-run", "setup-channel", "weekly", "probe"])
     ap.add_argument("--local", help="dry-run: a folder of loose recordings, or one named 'C1 M1 Name'")
     ap.add_argument("--out", default="dry-run-output")
     args = ap.parse_args()
@@ -772,6 +826,8 @@ def main():
         print("Channel set up:", Google().setup_channel())
     elif args.command == "weekly":
         weekly()
+    elif args.command == "probe":
+        probe()
 
 
 if __name__ == "__main__":

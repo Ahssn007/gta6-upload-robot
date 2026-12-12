@@ -1,6 +1,7 @@
 """Google Drive and YouTube calls."""
 import datetime as dt
 import io
+import os
 
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
@@ -132,6 +133,22 @@ class Google:
                                          fields="parents").execute().get("parents") or []
         body = {"name": config.DRIVE_STATUS_NAME, "mimeType": "text/plain", "parents": parents[:1]}
         return self.drive.files().create(body=body, media_body=media, fields="id").execute()["id"]
+
+    def checks_folder(self, st):
+        """'Robot checks' folder next to the Inbox, for probe pictures and notes."""
+        fid = st.get("checks_folder_id")
+        if fid:
+            return fid
+        parents = self.drive.files().get(fileId=config.DRIVE_INBOX_ID,
+                                         fields="parents").execute().get("parents") or []
+        body = {"name": "Robot checks", "mimeType": FOLDER_MIME, "parents": parents[:1]}
+        st["checks_folder_id"] = self.drive.files().create(body=body, fields="id").execute()["id"]
+        return st["checks_folder_id"]
+
+    def put_check_file(self, st, path, mimetype):
+        body = {"name": os.path.basename(path), "parents": [self.checks_folder(st)]}
+        return self.drive.files().create(body=body, media_body=MediaFileUpload(path, mimetype=mimetype),
+                                         fields="id").execute()["id"]
 
     # ---------- YouTube ----------
     def upload_video(self, path, titles, descriptions, is_short=False):
