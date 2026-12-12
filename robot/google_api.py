@@ -10,6 +10,21 @@ from googleapiclient.http import MediaFileUpload, MediaInMemoryUpload, MediaIoBa
 from . import config, texts
 from .names import NAME_RE, VIDEO_EXT, recorded_at
 
+
+def _safe(titles, descriptions):
+    """YouTube refuses titles/descriptions with < or > and descriptions over 5,000 bytes."""
+    def clean(t):
+        return (t or "").replace("<", "\u2039").replace(">", "\u203a")
+    out_t, out_d = {}, {}
+    for lang in titles:
+        out_t[lang] = clean(titles[lang])[:100]
+    for lang in descriptions:
+        d = clean(descriptions[lang])
+        while len(d.encode("utf-8")) > 4900:
+            d = d[: d.rfind("\n")] if "\n" in d else d[:-50]
+        out_d[lang] = d
+    return out_t, out_d
+
 FOLDER_MIME = "application/vnd.google-apps.folder"
 
 
@@ -201,6 +216,7 @@ class Google:
     def upload_video(self, path, titles, descriptions, is_short=False):
         """Always uploads PRIVATE with no publish time. Publishing is a separate step
         (release) that only happens after the video passed its checks."""
+        titles, descriptions = _safe(titles, descriptions)
         body = {
             "snippet": {
                 "title": titles["en"], "description": descriptions["en"],
@@ -282,6 +298,7 @@ class Google:
 
     def update_texts(self, video_id, titles, descriptions, is_short=False):
         """Rewrite a video's title, description, tags and translations (keeps its privacy)."""
+        titles, descriptions = _safe(titles, descriptions)
         cur = self.yt.videos().list(part="snippet", id=video_id).execute().get("items", [])
         if not cur:
             raise RuntimeError(f"video {video_id} not found")

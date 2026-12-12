@@ -112,7 +112,7 @@ FIRST_LINE = {
 CHAPTERS_HEAD = {"en": "Chapters:", "ar": "الأقسام:", "ur": "حصے:"}
 SUBS_LINE = {
     "en": {"all": "Subtitles: English, Arabic, Urdu (tap CC).",
-           "en": "Subtitles: English (tap CC; Settings > Auto-translate for other languages)."},
+           "en": "Subtitles: English (tap CC; Settings, then Auto-translate for other languages)."},
     "ar": {"all": "الترجمة: العربية، الإنجليزية، الأردية (اضغط CC).",
            "en": "الترجمة: الإنجليزية (اضغط CC، والترجمة التلقائية من الإعدادات)."},
     "ur": {"all": "سب ٹائٹلز: اردو، انگریزی، عربی (CC دبائیں)۔",
