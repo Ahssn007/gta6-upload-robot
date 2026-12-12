@@ -4,6 +4,8 @@
   python -m robot.run dry-run --local DIR   # test on a folder of videos, no Google needed
   python -m robot.run setup-channel         # one time: channel description in 3 languages
   python -m robot.run weekly                # writes reports/weekly-<date>.md
+  python -m robot.run look                  # hourly: delete safe raw files, any new footage?
+  python -m robot.run process               # make new videos from the Inbox, no publish times
 """
 import argparse
 import datetime as dt
@@ -13,7 +15,8 @@ import os
 import shutil
 from zoneinfo import ZoneInfo
 
-from . import config, media, state as state_mod, subs, texts
+from . import cleanup, config, media, state as state_mod, subs, texts
+from .status import stock_text
 
 TZ = ZoneInfo(config.TIMEZONE)
 
@@ -266,26 +269,6 @@ def release_ready(g, st):
     return stock
 
 
-def stock_text(stock):
-    f, s = stock["full"], stock["short"]
-    when = dt.datetime.now(TZ).strftime("%Y-%m-%d %H:%M")
-    lines = [
-        f"GTA 6 channel robot: stock on {when} Riyadh",
-        "",
-        f"DAYS BANKED: {stock['full_days']}  ({'LOW, under ' + str(config.LOW_STOCK_DAYS) + ' days' if stock['low'] else 'ok'}; "
-        f"1 full video a day at the normal pace)",
-        f"Pace now: {stock['pace']}; at this pace the stock lasts about {stock['days_left']} day(s)",
-        f"Full videos not public yet: {f['total']}  (scheduled {f['scheduled']}, ready {f['ready']}, "
-        f"in review {f['in_review']}; held for copyright {f['held']})",
-        f"Shorts not public yet: {s['total']}  (scheduled {s['scheduled']}, ready {s['ready']}, "
-        f"in review {s['in_review']}; held for copyright {s['held']})",
-        f"Raw footage still in the Inbox: {stock.get('inbox_files', 0)} file(s), "
-        f"about {stock.get('inbox_minutes', 0)} min",
-        f"Publishing: {config.PUBLISH_MODE}",
-    ]
-    return "\n".join(lines) + "\n"
-
-
 def write_stock(g, st, stock):
     """Show the stock where Claude can read it: state/stock.json (in the repo), the run's
     summary page on GitHub, and 'Robot status.txt' in Drive next to the Inbox."""
@@ -320,11 +303,18 @@ def inbox_left(g, st):
         return {}
     used, clips = set(st.get("used_files") or []), st.get("clips") or {}
     left = [f for f in files if f["id"] not in used and f["id"] not in clips]
+    st["inbox_waiting"] = sorted(f["id"] for f in left)  # so the hourly look won't redo them
+    gb = 1024 ** 3
     return {"inbox_files": len(left),
-            "inbox_minutes": round(sum(f.get("duration") or 0 for f in left) / 60)}
+            "inbox_minutes": round(sum(f.get("duration") or 0 for f in left) / 60),
+            "inbox_gb": round(sum(int(f.get("size") or 0) for f in left) / gb, 1),
+            "inbox_list": [f"{f['name']}: {round((f.get('duration') or 0) / 60, 1)} min, "
+                           f"{round(int(f.get('size') or 0) / gb, 2)} GB" for f in left]}
 
 
-def daily():
+def daily(release=True):
+    """release=False (the hourly processing run): make new private videos, delete safe raw
+    files, but give nothing a publish time; only the daily run does that, once a day."""
     if not (config.GOOGLE_CLIENT_ID and config.GOOGLE_CLIENT_SECRET and config.GOOGLE_REFRESH_TOKEN):
         print("Google keys are not in GitHub Secrets yet (see SETUP.md). Nothing to do today.")
         return
@@ -336,8 +326,9 @@ def daily():
             print(f"WARNING {key} stopped halfway last time (full video {info.get('video_id')}); "
                   "check it by hand.")
     # 0) Publish times only for earlier uploads whose copyright check is clear.
-    release_ready(g, st)
-    state_mod.save(config.STATE_FILE, st)
+    if release:
+        release_ready(g, st)
+        state_mod.save(config.STATE_FILE, st)
     # 1-3) Turn every ready recording into private stock, within the time budget.
     start = dt.datetime.now(dt.timezone.utc)
 
@@ -373,11 +364,78 @@ def daily():
     if not posted and not clips:
         print("Inbox has no new recording ready. No new videos made today.")
     state_mod.save(config.STATE_FILE, st)
-    # 4) Stock count after today's work: how many days of videos are banked.
-    stock = count_stock(st, g.check_videos([e["id"] for e in st["queue"] if e["state"] == "waiting"]))
+    # 4) Free Drive space: keep the end of the newest video's sound, then delete raw files
+    #    whose video is safely up.
+    ensure_tail(g, st)
+    state_mod.save(config.STATE_FILE, st)
+    checks = g.check_videos(sorted({e["id"] for e in st["queue"]} |
+                                   {r["video"] for r in (st.get("raw") or {}).values() if r.get("video")}))
+    cleanup.cleanup_raw(g, st, checks)
+    state_mod.save(config.STATE_FILE, st)
+    # 5) Stock count after today's work: how many days of videos are banked.
+    stock = count_stock(st, checks)
     stock.update(inbox_left(g, st))
+    stock.update(cleanup.counts(st))
+    try:
+        stock["drive"] = g.storage()
+    except Exception as exc:
+        print("  Drive space not read:", exc)
     write_stock(g, st, stock)
     state_mod.save(config.STATE_FILE, st)
+
+
+def ensure_tail(g, st):
+    """The end of the newest full video's sound must be saved before its raw files go.
+    Part 1 was made before tails existed, so it gets its tail from its last raw file."""
+    key = st.get("last_mission_key")
+    if not key or st.get("tail_key") == key or st.get("tail_given_up") == key:
+        return
+    raws = sorted((r["seq"], fid) for fid, r in (st.get("raw") or {}).items()
+                  if r.get("key") == key and not r.get("deleted"))
+    if not raws:
+        st["tail_given_up"] = key
+        return
+    from . import overlap
+    work = os.path.join(config.WORK_DIR, "tail")
+    shutil.rmtree(work, ignore_errors=True)
+    os.makedirs(work)
+    try:
+        src = g.download(raws[-1][1], os.path.join(work, "last.mp4"))
+        keep_tail(st, key, overlap.save_tail(src, os.path.join(work, "tail.wav")))
+        print(f"  saved the end of {key}'s sound (to spot a repeat at the start of the next video)")
+    except Exception as exc:
+        print(f"  could not save the end of {key}'s sound: {exc}")
+        st["tail_given_up"] = key
+    shutil.rmtree(work, ignore_errors=True)
+
+
+def keep_tail(st, key, wav):
+    """Keep only the newest video's tail in the repo (state/tails/<key>.wav)."""
+    os.makedirs(config.TAILS_DIR, exist_ok=True)
+    for old in glob.glob(os.path.join(config.TAILS_DIR, "*.wav")):
+        os.remove(old)
+    shutil.copy(wav, os.path.join(config.TAILS_DIR, f"{key}.wav"))
+    st["tail_key"] = key
+
+
+def trim_repeat(st, joined, work):
+    """Cut the start of a new video where it repeats the end of the last one."""
+    key = st.get("tail_key")
+    tail = os.path.join(config.TAILS_DIR, f"{key}.wav") if key else None
+    if not tail or not os.path.exists(tail):
+        return joined, 0.0
+    from . import overlap
+    try:
+        cut = overlap.find_overlap(tail, joined)
+    except Exception as exc:
+        print("  overlap check skipped:", exc)
+        return joined, 0.0
+    if not cut or cut > media.duration(joined) - 60:
+        print("  no repeat of the last video found at the start; keeping it whole")
+        return joined, 0.0
+    print(f"  the first {cut:.0f} s repeat the end of {key}: cutting them")
+    out = media.trim(joined, cut, None, os.path.join(work, "video-norepeat.mp4"))
+    return out, cut
 
 
 def process_folder(g, st, folder):
@@ -447,32 +505,39 @@ def is_clip(f):
 
 
 def mark_runs(files):
-    """Mark files saved close together whose lengths add up to a real video.
+    """Group files saved close together into "runs" and decide how each run is posted.
 
-    The PS5 trims long footage into pieces of up to 3 minutes. Those pieces are
-    saved a few minutes apart, so together they form a "run". A run longer than
-    RUN_LONG_SECONDS is footage to join in order, even where one piece is short
-    enough to look like a trophy clip. A lone trophy clip stays a Short.
+    A run is files where each starts at most RUN_GAP_MINUTES after the one before it ended
+    (PS5 times in the names, or upload times). If a run adds up to more than
+    RUN_LONG_SECONDS it is footage, joined in order, even where one piece is short enough to
+    look like a trophy clip. If it is also MAX_VIDEO_MINUTES or less, it is one whole video
+    (key "trimmed_set"): nothing is cut mid-mission and nothing waits for more footage.
+    This covers intro pieces of 3 minutes and a long recording trimmed into two halves.
+    Longer runs are split at the "Mission passed" screen. A lone trophy clip stays a Short.
     """
-    order = sorted(files, key=lambda f: f["recorded"])
+    order = sorted(files, key=lambda f: (f["recorded"], f["name"]))
     run = []
 
     def close(run):
         total = sum(f.get("duration") or 0 for f in run)
-        if len(run) > 1 and total > config.RUN_LONG_SECONDS:
-            trimmed = all(f.get("duration") is not None
-                          and f["duration"] <= config.TRIMMED_PIECE_MAX_SECONDS for f in run)
-            for f in run:
+        if total <= config.RUN_LONG_SECONDS:
+            return
+        known = all(f.get("duration") is not None for f in run)
+        for f in run:
+            if len(run) > 1:
                 f["in_long_run"] = True
-                if trimmed:
-                    f["trimmed_set"] = run[0]["id"]
+            if known and total <= config.MAX_VIDEO_MINUTES * 60:
+                f["trimmed_set"] = run[0]["id"]
 
     gap = dt.timedelta(minutes=config.RUN_GAP_MINUTES)
+    run_end = None
     for f in order:
-        if run and f["recorded"] - run[-1]["recorded"] > gap:
+        if run and f["recorded"] - run_end > gap:
             close(run)
             run = []
         run.append(f)
+        end = f["recorded"] + dt.timedelta(seconds=f.get("duration") or 0)
+        run_end = end if run_end is None or len(run) == 1 else max(run_end, end)
     if run:
         close(run)
     return files
@@ -521,6 +586,8 @@ def process_clips(src, g, st, limit, dry_out=None):
             shorts_pl = g.playlist(st, "shorts", "shorts")
             g.add_to_playlist(shorts_pl, sid)
         done_ids[f["id"]] = sid
+        if not dry_out:
+            cleanup.register_raw(st, f, sid, "clip")
         st["hook_index"] = (st["hook_index"] + 1) % len(texts.HOOKS)
         src.done(f)
         posted += 1
@@ -557,16 +624,18 @@ def process_loose(src, g, st, dry_out=None):
     last_i = len(files) - 1
     if set_id:
         last_i = max(i for i, f in enumerate(files) if f.get("trimmed_set") == set_id)
-        print(f"  pieces {idx + 1}-{last_i + 1} were trimmed on the PS5: joining them into one video")
+        print(f"  pieces {idx + 1}-{last_i + 1} belong together: one whole video, not cut mid-mission")
     for i in range(idx, last_i + 1):
         f = files[i]
         ext = os.path.splitext(f["name"])[1].lower()
         path = src.fetch(f, os.path.join(work, f"rec{i:03}{ext}"))
         dur = media.duration(path)
         start = offset if i == idx else 0.0
-        print(f"  {f['name']}: {round(dur / 60)} min, from minute {round(start / 60)}")
-        # Ignore an end screen in the first minute: it belongs to the previous video.
-        ends = [t for t in markers.mission_ends(path, start) if t > start + 60]
+        print(f"  {f['name']}: {round(dur / 60, 1)} min, {round(int(f.get('size') or 0) / 1024 ** 3, 2)} GB, "
+              f"from minute {round(start / 60)}")
+        # A whole set is never split. Elsewhere, ignore an end screen in the first minute:
+        # it belongs to the previous video.
+        ends = [] if set_id else [t for t in markers.mission_ends(path, start) if t > start + 60]
         if ends:
             end = min(ends[0] + config.END_PAD_SECONDS, dur)
             pieces.append({"i": i, "path": path, "start": start, "end": end, "dur": dur})
@@ -632,6 +701,12 @@ def process_loose(src, g, st, dry_out=None):
     if menus:
         print(f"  cutting the pause menu out in {len(menus)} place(s)")
         joined = media.cut_out(joined, menus, os.path.join(work, "video-clean.mp4"), precise=False) or joined
+    if offset == 0:  # a fresh recording may start with a minute or two of the last video
+        joined, cut = trim_repeat(st, joined, work)
+        if cut:
+            note(st, f"Part {st['next_part']}: cut {cut:.0f} s at the start that repeated the last video.")
+    from . import overlap
+    tail_wav = overlap.save_tail(joined, os.path.join(work, "tail.wav"))
 
     labels = load_labels()
     c = m = None
@@ -655,6 +730,10 @@ def process_loose(src, g, st, dry_out=None):
     def after_full_upload(s):
         if found_end:
             s["mission_count"] = m
+        keep_tail(s, key, tail_wav)
+        vid = (s["missions"].get(key) or {}).get("video_id")
+        for f in consumed:
+            cleanup.register_raw(s, f, vid, key)
         s["cursor"] = new_cursor
         s["used_files"] = (s.get("used_files") or []) + [f["id"] for f in consumed]
         if found_end and not name:
@@ -811,12 +890,18 @@ def weekly():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("command", choices=["daily", "dry-run", "setup-channel", "weekly", "probe"])
+    ap.add_argument("command", choices=["daily", "process", "look", "dry-run", "setup-channel",
+                                        "weekly", "probe"])
     ap.add_argument("--local", help="dry-run: a folder of loose recordings, or one named 'C1 M1 Name'")
     ap.add_argument("--out", default="dry-run-output")
     args = ap.parse_args()
     if args.command == "daily":
         daily()
+    elif args.command == "process":
+        daily(release=False)
+    elif args.command == "look":
+        from .look import look
+        look()
     elif args.command == "dry-run":
         if not args.local:
             raise SystemExit("--local is required for dry-run")

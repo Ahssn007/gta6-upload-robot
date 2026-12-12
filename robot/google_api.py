@@ -118,6 +118,29 @@ class Google:
         self.drive.files().update(fileId=folder_id, addParents=config.DRIVE_PROCESSED_ID,
                                   removeParents=config.DRIVE_INBOX_ID, fields="id").execute()
 
+    def delete_file(self, file_id):
+        """Delete a raw recording from Drive for good (skips the Trash, which still uses space).
+        Returns True if it is gone (also when it was already gone)."""
+        from googleapiclient.errors import HttpError
+        try:
+            self.drive.files().delete(fileId=file_id).execute()
+            return True
+        except HttpError as exc:
+            if exc.resp.status == 404:
+                return True
+            print(f"  could not delete {file_id}: {exc}")
+            return False
+
+    def storage(self):
+        """Drive space in GB: {"limit", "used", "free"} (None if Drive doesn't say)."""
+        q = self.drive.about().get(fields="storageQuota").execute().get("storageQuota", {})
+        gb = 1024 ** 3
+        limit, used = q.get("limit"), q.get("usage")
+        if not limit or used is None:
+            return None
+        return {"limit": round(int(limit) / gb, 1), "used": round(int(used) / gb, 1),
+                "free": round((int(limit) - int(used)) / gb, 1)}
+
     def write_status(self, text, file_id=None):
         """Write 'Robot status.txt' next to the Inbox (in "GTA 6 Recordings"), never inside it.
 

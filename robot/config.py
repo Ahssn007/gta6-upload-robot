@@ -79,7 +79,8 @@ WORK_DIR = os.environ.get("WORK_DIR", "work")
 # ---------- Loose recordings ----------
 # Ahsan can drop raw PS5 files straight into the Inbox, with no folders or names.
 # The robot puts them in recording order and cuts the stream where each mission ends.
-LOOSE_QUIET_MINUTES = 30        # wait until no new file arrived for this long
+LOOSE_QUIET_MINUTES = 60        # wait until no new file arrived for this long (a 4 GB file
+                                # can take half an hour to upload, so halves arrive apart)
 # Words of the end-of-mission screen, read with OCR. Checked on the first real recording.
 MISSION_END_WORDS = [w.strip().upper() for w in os.environ.get(
     "MISSION_END_WORDS", "MISSION PASSED,MISSION COMPLETE,MISSION COMPLETED").split(",") if w.strip()]
@@ -120,3 +121,19 @@ CLEARED_FILE = os.environ.get("CLEARED_FILE", "state/cleared.json")
 # Pause menu: seconds that show it are cut out (seen on Ahsan's first clip).
 PAUSE_MENU_WORDS = ["RETRY CHECKPOINT", "RESTART MISSION", "PHOTO STUDIO", "SETTINGS", "STORE"]
 PAUSE_MENU_MIN_HITS = 2
+
+
+# ---------- Joining, overlap, Drive space (Dec 13) ----------
+# Files saved close together (a "run") that add up to MAX_VIDEO_MINUTES or less are one
+# video, posted whole: Ahsan doesn't want cuts mid-mission. Only longer runs are split.
+# Last seconds of each full video's sound, kept to spot a new recording that repeats them.
+TAIL_SECONDS = 30
+TAILS_DIR = "state/tails"
+OVERLAP_SEARCH_SECONDS = 240     # look for the repeat in the first 4 minutes
+OVERLAP_MATCH_SECONDS = 10
+OVERLAP_MIN_MATCH = float(os.environ.get("OVERLAP_MIN_MATCH", "0.8"))
+# Raw recordings are deleted from Drive for good (not to the Trash, which still uses space)
+# once their video is on YouTube, processed, not blocked, and this many hours old.
+# Ahsan keeps the originals on his laptop (his choice, Dec 13).
+DELETE_RAW = os.environ.get("DELETE_RAW", "1") == "1"
+RAW_DELETE_AFTER_HOURS = 2

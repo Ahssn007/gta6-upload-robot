@@ -28,4 +28,4 @@ jobs:
           git config user.name "upload-robot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add reports
-          git diff --cached --quiet || (git commit -m "Weekly numbers" && git push)
+          git diff --cached --quiet || (git commit -m "Weekly numbers" && git pull --rebase -q && git push)

@@ -1,23 +1,69 @@
 name: Daily upload
 
+# Daily at 10:00 AM Riyadh: give checked videos their publish times, make new videos,
+# free Drive space, count the stock.
+# Every hour: a quick look (about a minute). It deletes raw files whose video is safely up,
+# and only if new recordings have finished uploading does it start the heavy job, which
+# makes the videos but never gives anything a publish time.
 on:
   schedule:
-    - cron: "0 7 * * *"   # 10:00 AM Riyadh, every day
-  workflow_dispatch: {}    # "Run workflow" button for a manual run
+    - cron: "0 7 * * *"    # daily, 10:00 AM Riyadh
+    - cron: "30 * * * *"   # hourly look
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "daily = full run; hourly = look, then process new footage only"
+        type: choice
+        options: [daily, hourly]
+        default: daily
 
 permissions:
-  contents: write          # to save state/state.json back to the repo
+  contents: write          # to save state/ back to the repo
 
 concurrency:
   group: upload-robot
   cancel-in-progress: false
 
+env:
+  HOURLY: ${{ github.event.schedule == '30 * * * *' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'hourly') }}
+
 jobs:
+  look:
+    if: github.event.schedule == '30 * * * *' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'hourly')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      work: ${{ steps.look.outputs.work }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - run: pip install -q google-api-python-client google-auth
+      - id: look
+        name: Delete safe raw files, look for new footage
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+          DRIVE_REFRESH_TOKEN: ${{ secrets.DRIVE_REFRESH_TOKEN }}
+        run: python -m robot.look
+      - name: Save the robot's memory
+        if: always()
+        run: |
+          git config user.name "upload-robot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state
+          git diff --cached --quiet || (git commit -m "Robot state after hourly look" && git pull --rebase -q && git push)
+
   daily:
+    needs: look
+    if: always() && (needs.look.result == 'skipped' || needs.look.outputs.work == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Free disk space for big recordings
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
@@ -37,14 +83,14 @@ jobs:
           path: ~/.cache/huggingface
           key: whisper-base
 
-      - name: Process and upload the next mission
+      - name: Make videos (daily run also gives publish times)
         env:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
           DRIVE_REFRESH_TOKEN: ${{ secrets.DRIVE_REFRESH_TOKEN }}
           PUBLISH_MODE: ${{ vars.PUBLISH_MODE || 'private' }}
-        run: python -m robot.run daily
+        run: python -m robot.run ${{ env.HOURLY == 'true' && 'process' || 'daily' }}
 
       - name: Save the robot's memory
         if: always()
@@ -52,4 +98,4 @@ jobs:
           git config user.name "upload-robot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add state
-          git diff --cached --quiet || (git commit -m "Robot state after daily run" && git push)
+          git diff --cached --quiet || (git commit -m "Robot state after run" && git pull --rebase -q && git push)

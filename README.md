@@ -123,3 +123,21 @@ description, so the result can be checked before anything is connected.
 - Three uploads a day fit inside YouTube's free daily API allowance; that's why one mission a day is processed.
 - A private GitHub repo gets 2,000 free robot minutes a month. A 1-hour mission takes roughly 30 to 60 minutes
   of robot time, mostly subtitles. If minutes run short, turn subtitles off.
+
+## Hourly look, whole sessions, repeats and Drive space (Dec 13)
+
+- **Every hour** a quick job (about a minute) deletes raw files that are safe to delete and
+  checks the Inbox. Only when new recordings have finished uploading (no new file for 60
+  minutes) does it start the heavy job, which makes private videos. Publish times are given
+  only in the daily run at 10:00 AM Riyadh, so hourly runs never post extra videos.
+- **Whole sessions:** files saved close together (each starting at most 20 minutes after the
+  one before ended) that add up to 75 minutes or less become one video, never cut
+  mid-mission (only pause menus are cut). This covers a recording trimmed on the PS5 into
+  two halves to fit the USB stick: save the first half first. Longer runs are split at the
+  "Mission passed" screen.
+- **Repeats:** the last 30 s of each full video's sound is kept in `state/tails/`. If a new
+  recording starts with the same sound (Ahsan sometimes starts recording a minute or two
+  early), that part is cut. If the match isn't clear, the video is left whole.
+- **Drive space:** a raw file is deleted for good (not to the Trash) once its video is on
+  YouTube, processed, not blocked, and 2 hours old. Ahsan keeps the originals on his laptop.
+  `Robot status.txt` shows free Drive space and what is still in the Inbox (with sizes).
