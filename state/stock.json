@@ -20,6 +20,15 @@
   "low": true,
   "inbox_files": 0,
   "inbox_minutes": 0,
-  "checked": "2026-12-13T00:21+03:00",
+  "inbox_gb": 0.0,
+  "inbox_list": [],
+  "raw_deleted_total": 1,
+  "raw_waiting": 4,
+  "drive": {
+    "limit": 15.0,
+    "used": 9.1,
+    "free": 5.9
+  },
+  "checked": "2026-12-13T00:36+03:00",
   "publish_mode": "private"
 }

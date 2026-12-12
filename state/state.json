@@ -88,5 +88,51 @@
   ],
   "notes": [],
   "status_file_id": "1fRIiCpVvRqw_Ba7TkYjlewdUMssFXylE",
-  "checks_folder_id": "107B0kqlxiHz0iKtlnpRUtSFgyQtmRF_9"
+  "checks_folder_id": "107B0kqlxiHz0iKtlnpRUtSFgyQtmRF_9",
+  "tail_given_up": "P1",
+  "raw": {
+    "1m3zpjtzZ82DGwIgKE8kh8AweVc-Zhl0_": {
+      "name": null,
+      "video": "qDAOYsDKIhA",
+      "key": "P1",
+      "seq": 1,
+      "size_gb": 0.0,
+      "registered": "2026-12-12T21:36:35+00:00"
+    },
+    "1P1NVQ0fhaYt8XjaphUxHUNP-rAsYV91A": {
+      "name": null,
+      "video": "qDAOYsDKIhA",
+      "key": "P1",
+      "seq": 2,
+      "size_gb": 0.0,
+      "registered": "2026-12-12T21:36:35+00:00"
+    },
+    "1dYOYUDtvgRpmJc_R416IhsR_YsX9C4t0": {
+      "name": null,
+      "video": "qDAOYsDKIhA",
+      "key": "P1",
+      "seq": 3,
+      "size_gb": 0.0,
+      "registered": "2026-12-12T21:36:35+00:00"
+    },
+    "1aqP88LazqrN_llMV5KrxCTCblDxSitn9": {
+      "name": null,
+      "video": "UWCO5DPhtkU",
+      "key": "clip",
+      "seq": 4,
+      "size_gb": 0.0,
+      "registered": "2026-12-12T21:36:35+00:00",
+      "deleted": "2026-12-12T21:36:35+00:00"
+    },
+    "1wmXZl9M2c4UqDtd3z1h28DUNzoGYM4bH": {
+      "name": null,
+      "video": "I4GVpa7I7Zg",
+      "key": "clip",
+      "seq": 5,
+      "size_gb": 0.0,
+      "registered": "2026-12-12T21:36:35+00:00"
+    }
+  },
+  "raw_seq": 5,
+  "inbox_waiting": []
 }
