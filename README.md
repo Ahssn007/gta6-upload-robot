@@ -36,6 +36,13 @@ names are added from `state/labels.json` once known:
 `{"missions": {"3": {"chapter": 1, "name": "Welcome to Vice City"}}}`.
 Folders named like `C1 M1 Mission name` still work too.
 
+### Trimmed pieces, such as the game intro
+The PlayStation App sends clips of up to 3 minutes. When several short files were saved
+within 20 minutes of each other and add up to more than 3 minutes, the robot treats them
+as one video: it joins them in the order they were saved and posts them as one private
+video, without waiting for more footage. A lone trophy clip (90 seconds or less) still
+becomes a Short. Settings: RUN_GAP_MINUTES, RUN_LONG_SECONDS, TRIMMED_PIECE_MAX_SECONDS.
+
 ## Copyright check before anything goes public
 
 Every video and Short is uploaded **private, with no publish time**. Each daily run first looks

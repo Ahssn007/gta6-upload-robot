@@ -79,6 +79,16 @@ LABELS_FILE = os.environ.get("LABELS_FILE", "state/labels.json")
 # Short clips (like PS5 trophy videos) become Shorts on their own, never full videos.
 CLIP_MAX_SECONDS = 90
 CLIP_SHORTS_PER_DAY = 2         # only on days without a new full video
+# Short files saved close together (for example the game intro trimmed on the PS5
+# into pieces of up to 3 minutes) are pieces of one video, not separate Shorts:
+# if files saved within RUN_GAP_MINUTES of each other add up to more than
+# RUN_LONG_SECONDS, they are all treated as normal footage and joined in order.
+RUN_GAP_MINUTES = 20
+RUN_LONG_SECONDS = 180
+# A run made only of pieces this short (the PS App sends up to 3 minutes) is a
+# trimmed set, such as the game intro: it becomes one video of its own, posted
+# as soon as all pieces are in, instead of waiting for more footage.
+TRIMMED_PIECE_MAX_SECONDS = 185
 
 # ---------- Copyright check before anything goes public ----------
 # A video waits at least this long after upload, so YouTube's copyright scan has run.

@@ -273,7 +273,8 @@ class DriveSource:
         self.g = g
 
     def files(self):
-        return self.g.loose_files()
+        files, ready = self.g.loose_files()
+        return mark_runs(files), ready
 
     def fetch(self, f, dest):
         return self.g.download(f["id"], dest)
@@ -297,7 +298,7 @@ class LocalSource:
                             "recorded": recorded_at(os.path.basename(p), mtime),
                             "duration": media.duration(p)})
         out.sort(key=lambda x: (x["recorded"], x["name"]))
-        return out, True
+        return mark_runs(out), True
 
     def fetch(self, f, dest):
         shutil.copy(f["id"], dest)
@@ -309,7 +310,41 @@ class LocalSource:
 
 def is_clip(f):
     """A short clip such as a PS5 trophy video (length known from Drive)."""
+    if f.get("in_long_run"):
+        return False
     return f.get("duration") is not None and f["duration"] <= config.CLIP_MAX_SECONDS
+
+
+def mark_runs(files):
+    """Mark files saved close together whose lengths add up to a real video.
+
+    The PS5 trims long footage into pieces of up to 3 minutes. Those pieces are
+    saved a few minutes apart, so together they form a "run". A run longer than
+    RUN_LONG_SECONDS is footage to join in order, even where one piece is short
+    enough to look like a trophy clip. A lone trophy clip stays a Short.
+    """
+    order = sorted(files, key=lambda f: f["recorded"])
+    run = []
+
+    def close(run):
+        total = sum(f.get("duration") or 0 for f in run)
+        if len(run) > 1 and total > config.RUN_LONG_SECONDS:
+            trimmed = all(f.get("duration") is not None
+                          and f["duration"] <= config.TRIMMED_PIECE_MAX_SECONDS for f in run)
+            for f in run:
+                f["in_long_run"] = True
+                if trimmed:
+                    f["trimmed_set"] = run[0]["id"]
+
+    gap = dt.timedelta(minutes=config.RUN_GAP_MINUTES)
+    for f in order:
+        if run and f["recorded"] - run[-1]["recorded"] > gap:
+            close(run)
+            run = []
+        run.append(f)
+    if run:
+        close(run)
+    return files
 
 
 def process_clips(src, g, st, limit, dry_out=None):
@@ -386,7 +421,13 @@ def process_loose(src, g, st, dry_out=None):
     pieces = []          # dicts: i, path, start, end, dur
     total = 0.0
     found_end = False
-    for i in range(idx, len(files)):
+    # A trimmed set (pieces of up to 3 minutes saved together) is one video of its own.
+    set_id = files[idx].get("trimmed_set") if idx < len(files) else None
+    last_i = len(files) - 1
+    if set_id:
+        last_i = max(i for i, f in enumerate(files) if f.get("trimmed_set") == set_id)
+        print(f"  pieces {idx + 1}-{last_i + 1} were trimmed on the PS5: joining them into one video")
+    for i in range(idx, last_i + 1):
         f = files[i]
         ext = os.path.splitext(f["name"])[1].lower()
         path = src.fetch(f, os.path.join(work, f"rec{i:03}{ext}"))
@@ -407,7 +448,7 @@ def process_loose(src, g, st, dry_out=None):
         if total >= config.MAX_VIDEO_MINUTES * 60:
             break
 
-    if not found_end and total < config.MAX_VIDEO_MINUTES * 60:
+    if not found_end and total < config.MAX_VIDEO_MINUTES * 60 and not set_id:
         newest = max(f["recorded"] for f in files)
         age = dt.datetime.now(dt.timezone.utc) - newest
         if age < dt.timedelta(days=config.HOLD_UNFINISHED_DAYS) and not dry_out:
