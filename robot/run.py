@@ -1084,7 +1084,12 @@ def main():
         dry_run(args.local, args.out)
     elif args.command == "setup-channel":
         from .google_api import Google
-        print("Channel set up:", Google().setup_channel())
+        g = Google()
+        print("Channel set up:", g.setup_channel())
+        en, loc = g.channel_text()
+        print("English description now:", en[:120], "...")
+        for lang, d in loc.items():
+            print(f"{lang} description now:", d[:80], "...")
     elif args.command == "weekly":
         weekly()
     elif args.command == "probe":

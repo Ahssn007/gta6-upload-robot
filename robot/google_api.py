@@ -354,6 +354,12 @@ class Google:
             "playlistId": playlist_id,
             "resourceId": {"kind": "youtube#video", "videoId": video_id}}}).execute()
 
+    def channel_text(self):
+        """What the channel shows now: English description and the translations."""
+        ch = self.yt.channels().list(part="brandingSettings,localizations", mine=True).execute()["items"][0]
+        return ((ch.get("brandingSettings") or {}).get("channel") or {}).get("description", ""), \
+            {k: v.get("description", "") for k, v in (ch.get("localizations") or {}).items()}
+
     def set_banner(self, png_path):
         """Upload the channel banner (2560x1440, under 6 MB) and put it on the channel."""
         url = self.yt.channelBanners().insert(
@@ -378,9 +384,12 @@ class Google:
         localizations = {lang: {"title": "GTA 6 Gameplay by Ahsan",
                                 "description": texts.CHANNEL_DESCRIPTION[lang]}
                          for lang in texts.LANGS if lang != "en"}
-        self.yt.channels().update(part="brandingSettings,localizations", body={
-            "id": channel["id"], "brandingSettings": branding,
-            "localizations": localizations}).execute()
+        # YouTube refuses brandingSettings together with any other part, so two updates:
+        # first the English text and default language, then the translations.
+        self.yt.channels().update(part="brandingSettings", body={
+            "id": channel["id"], "brandingSettings": branding}).execute()
+        self.yt.channels().update(part="localizations", body={
+            "id": channel["id"], "localizations": localizations}).execute()
         return channel["id"]
 
     def weekly_numbers(self, days=7):
