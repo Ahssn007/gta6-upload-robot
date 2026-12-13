@@ -6,6 +6,8 @@ Gone Fishing). Today Part 1 is the intro and Part 2 starts with the end of Lucia
 
   check   : make both videos, upload nothing to YouTube; print the cut points and put
             picture sheets of every cut in "Re-cut check (temporary)" in Robot checks.
+  scan    : read the screen of Part 2's files once a second (mission names in the bottom
+            right corner, big text mid-screen, pink chapter cards) and print what it finds.
   clean   : delete the temporary check folders from Drive.
   publish : upload both private as the new Part 1 and Part 2 and retire the old Part 1/2
             (kept private, taken out of the playlists, never released, not deleted).
@@ -24,7 +26,7 @@ from robot import cleanup, config, markers, media, overlap, run, state as state_
 from robot.google_api import Google  # noqa: E402
 
 MODE = (sys.argv[1] if len(sys.argv) > 1 else "check").strip()
-CHAPTER1_FALLBACK = 501.0       # seen by eye in Part 2's first file: Lucia's last line ends here
+CHAPTER1_FALLBACK = 501.3       # seen by eye in Part 2's first file: the trunk scene starts here
 WORK = "recut"
 
 
@@ -86,11 +88,56 @@ def clean(g, st):
             print(f"deleted the Drive folder '{name}'")
 
 
+def scan_file(path, label):
+    """Print every bit of text the screen shows, once a second, and pink-text seconds."""
+    import numpy as np
+    tmp = os.path.join(WORK, "scan-" + label)
+    os.makedirs(tmp, exist_ok=True)
+    bands = {"corner": "crop=iw*0.35:ih*0.12:iw*0.65:ih*0.88,scale=iw*3:-2",
+             "middle": "crop=iw*0.8:ih*0.45:iw*0.1:ih*0.2,scale=1100:-2"}
+    for band, crop in bands.items():
+        d = os.path.join(tmp, band)
+        os.makedirs(d, exist_ok=True)
+        media.run(["ffmpeg", "-y", "-v", "error", "-i", path, "-vf",
+                   f"fps=1,{crop},format=gray", "-q:v", "3", os.path.join(d, "f%05d.jpg")])
+        frames = sorted(os.listdir(d))
+        listing = os.path.join(tmp, "list.txt")
+        for b0 in range(0, len(frames), 300):
+            chunk = frames[b0:b0 + 300]
+            with open(listing, "w") as f:
+                f.write("\n".join(os.path.join(d, x) for x in chunk) + "\n")
+            out = subprocess.run(["tesseract", listing, "stdout", "--psm", "11", "-l", "eng"],
+                                 capture_output=True, text=True).stdout.split("\f")
+            for i, page in enumerate(out[:len(chunk)]):
+                words = [w for w in page.split() if sum(c.isalpha() for c in w) >= 3]
+                if words:
+                    print(f"{label} {band} {b0 + i:5d}s | {' '.join(words)[:120]}")
+    # pink text (chapter cards, chapter and mission titles)
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vf", "fps=1,scale=160:90",
+                          "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True).stdout
+    fr = np.frombuffer(raw, dtype=np.uint8).reshape(-1, 90, 160, 3).astype(np.int16)
+    r, gch, bch = fr[..., 0], fr[..., 1], fr[..., 2]
+    pink = (r > 190) & (bch > 120) & (r - gch > 70)
+    mid = pink[:, 25:65, 16:144].sum(axis=(1, 2))
+    corner = pink[:, 80:90, 110:160].sum(axis=(1, 2))
+    for t in range(len(fr)):
+        if mid[t] >= 25 or corner[t] >= 6:
+            print(f"{label} pink {t:5d}s | middle {mid[t]} corner {corner[t]}")
+
+
 def main():
     g = Google()
     st = state_mod.load(config.STATE_FILE)
     if MODE == "clean":
         return clean(g, st)
+    if MODE == "scan":
+        for fid, r in st["raw"].items():
+            if r.get("key") == "P2" and r.get("keep"):
+                tag = "f1" if fid.startswith("1rf8") else "f2"
+                path = g.download(fid, os.path.join(WORK, tag + ".webm"))
+                scan_file(path, tag)
+                os.remove(path)
+        return
     shutil.rmtree(WORK, ignore_errors=True)
     for d in ("p1", "p2"):
         os.makedirs(os.path.join(WORK, d))

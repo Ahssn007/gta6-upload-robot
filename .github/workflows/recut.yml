@@ -6,7 +6,7 @@ on:
       mode:
         description: "check = make both videos and hand picture sheets over in Drive; publish = upload both private and retire the old Part 1/2; clean = delete the temporary check folders"
         type: choice
-        options: [check, publish, clean]
+        options: [check, scan, publish, clean]
         default: check
 
 permissions:
