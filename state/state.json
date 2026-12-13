@@ -198,7 +198,8 @@
       "key": "P2",
       "seq": 6,
       "size_gb": 1.93,
-      "registered": "2026-12-13T00:20:48+00:00"
+      "registered": "2026-12-13T00:20:48+00:00",
+      "keep": true
     },
     "19WbTGfKverup3fIGpuuSoOuWj7QnMoJd": {
       "name": "Grand Theft Auto VI_20261213002316.webm",
@@ -206,7 +207,8 @@
       "key": "P2",
       "seq": 7,
       "size_gb": 2.59,
-      "registered": "2026-12-13T00:20:48+00:00"
+      "registered": "2026-12-13T00:20:48+00:00",
+      "keep": true
     }
   },
   "raw_seq": 7,

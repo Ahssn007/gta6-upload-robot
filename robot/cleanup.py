@@ -54,6 +54,8 @@ def cleanup_raw(g, st, checks=None, now=None):
         checks = g.check_videos(sorted({r["video"] for r in todo.values()}))
     deleted = 0
     for fid, r in sorted(todo.items(), key=lambda x: x[1]["seq"]):
+        if r.get("keep"):      # still needed (e.g. a planned re-cut)
+            continue
         e = queue.get(r["video"])
         if not e or e.get("state") == "held":
             continue
