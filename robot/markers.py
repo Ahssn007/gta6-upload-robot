@@ -27,6 +27,13 @@ def _hit(text):
     return len(tokens) <= 6 and any(t in ("PASSED", "COMPLETE", "COMPLETED") for t in tokens)
 
 
+def _is_chapter(text):
+    """The big 'CHAPTER I' card that opens each chapter: the word alone on screen."""
+    words = " ".join(_norm(text))
+    tokens = [t for t in words.split() if len(t) > 2]
+    return bool(re.search(r"CHAPTER", words)) and len(tokens) <= 3
+
+
 def _is_menu(text):
     words = " ".join(_norm(text))
     return sum(1 for w in config.PAUSE_MENU_WORDS if w in words) >= config.PAUSE_MENU_MIN_HITS
@@ -36,6 +43,40 @@ def mission_ends(path, start=0.0):
     """Seconds (from the file's start) where an end-of-mission screen appears, after `start`."""
     hits = _scan(path, start, config.OCR_EVERY_SECONDS, crop="crop=iw*0.8:ih*0.45:iw*0.1:ih*0.2,")
     return _merge_runs([t for t, kind in hits if kind == "end"])
+
+
+def chapter_logos(path, start=0.0):
+    """Seconds where a chapter card ('CHAPTER I') is on screen, first frame of each."""
+    hits = _scan(path, start, config.OCR_EVERY_SECONDS, crop="crop=iw*0.8:ih*0.45:iw*0.1:ih*0.2,")
+    logos = []
+    for t in [t for t, kind in hits if kind == "chapter"]:
+        if not logos or t - logos[-1][1] > 30:
+            logos.append([t, t])
+        else:
+            logos[-1][1] = t
+    return [a for a, _ in logos]
+
+
+def chapter_cut(path, logo_t, back=None):
+    """Where the chapter really starts: its opening scenes run a few seconds before the card.
+
+    The sharpest change of picture brightness in the seconds before the card (out of the last
+    dark cutscene into the bright opening). Falls back to the card itself."""
+    import numpy as np
+    back = back or config.CHAPTER_LOOKBACK_SECONDS
+    lo = max(logo_t - back, 0.0)
+    fps = 5
+    out = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{lo:.2f}", "-i", path, "-t",
+                          f"{logo_t - lo:.2f}", "-vf", f"fps={fps},scale=64:36,format=gray",
+                          "-f", "rawvideo", "-"], capture_output=True).stdout
+    frames = np.frombuffer(out, dtype=np.uint8).reshape(-1, 36, 64).astype(np.float32)
+    if len(frames) < 2:
+        return logo_t
+    change = np.abs(np.diff(frames, axis=0)).mean(axis=(1, 2))
+    i = int(np.argmax(change))
+    print(f"  chapter card at {logo_t:.0f} s; opening starts at {lo + (i + 1) / fps:.1f} s "
+          f"(picture change {change[i]:.0f})")
+    return round(lo + (i + 1) / fps, 2)
 
 
 def _merge_runs(hits):
@@ -62,7 +103,19 @@ def menu_spans(path, step=1.0):
 
 
 def _scan(path, start, step, crop):
-    """OCR one frame every `step` seconds; yields (second, "end"|"menu")."""
+    """OCR one frame every `step` seconds; yields (second, "end"|"menu"|"chapter").
+
+    The same scan is asked for twice (mission ends, chapter cards), so it is kept once."""
+    key = (path, round(start, 2), step, crop, os.path.getmtime(path) if os.path.exists(path) else 0)
+    if key not in _SCANS:
+        _SCANS[key] = _scan_once(path, start, step, crop)
+    return _SCANS[key]
+
+
+_SCANS = {}
+
+
+def _scan_once(path, start, step, crop):
     if not shutil.which("tesseract"):
         print("  tesseract missing: can't read the screen")
         return []
@@ -91,6 +144,8 @@ def _scan(path, start, step, crop):
                     hits.append((t, "menu"))
                 elif _hit(page):
                     hits.append((t, "end"))
+                elif _is_chapter(page):
+                    hits.append((t, "chapter"))
         return hits
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

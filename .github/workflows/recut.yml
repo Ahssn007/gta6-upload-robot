@@ -1,0 +1,45 @@
+name: Prologue / Chapter 1 re-cut (run by hand)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "check = make both videos and hand picture sheets over in Drive; publish = upload both private and retire the old Part 1/2; clean = delete the temporary check folders"
+        type: choice
+        options: [check, publish, clean]
+        default: check
+
+permissions:
+  contents: write
+
+concurrency:
+  group: upload-robot
+  cancel-in-progress: false
+
+jobs:
+  recut:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg tesseract-ocr fonts-dejavu-core
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pillow
+      - name: Re-cut
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+          DRIVE_REFRESH_TOKEN: ${{ secrets.DRIVE_REFRESH_TOKEN }}
+        run: python tools/recut.py ${{ inputs.mode }}
+      - name: Save the robot's memory
+        if: always()
+        run: |
+          git config user.name "upload-robot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state
+          git diff --cached --quiet || (git commit -m "Robot state after re-cut (${{ inputs.mode }})" && git pull --rebase -q && git push)
