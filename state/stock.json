@@ -2,33 +2,33 @@
   "full": {
     "scheduled": 0,
     "ready": 0,
-    "in_review": 1,
+    "in_review": 2,
     "held": 0,
-    "total": 1
+    "total": 2
   },
   "short": {
     "scheduled": 0,
     "ready": 0,
-    "in_review": 4,
+    "in_review": 6,
     "held": 0,
-    "total": 4
+    "total": 6
   },
   "pace": "stretched",
-  "full_days": 1,
-  "shorts_days": 2.0,
-  "days_left": 2,
+  "full_days": 2,
+  "shorts_days": 6.0,
+  "days_left": 4,
   "low": true,
   "inbox_files": 0,
   "inbox_minutes": 0,
   "inbox_gb": 0.0,
   "inbox_list": [],
   "raw_deleted_total": 5,
-  "raw_waiting": 0,
+  "raw_waiting": 2,
   "drive": {
     "limit": 15.0,
     "used": 13.1,
     "free": 1.9
   },
-  "checked": "2026-12-13T00:41+03:00",
+  "checked": "2026-12-13T03:20+03:00",
   "publish_mode": "private"
 }

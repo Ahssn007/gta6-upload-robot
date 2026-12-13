@@ -1,5 +1,5 @@
 {
-  "next_part": 2,
+  "next_part": 3,
   "missions": {
     "P1": {
       "part": 1,
@@ -15,23 +15,40 @@
       "uploaded_at": "2026-12-13T00:17:59.948948+03:00",
       "caption_langs": [
         "en"
-      ]
+      ],
+      "text_hash": "d2141f84357d"
+    },
+    "P2": {
+      "part": 2,
+      "chapter": null,
+      "mission": null,
+      "name": "",
+      "video_id": "6hD3V9-QTMs",
+      "shorts": [
+        "DShYKKiysZw",
+        "xCPytnI4zik"
+      ],
+      "complete": true,
+      "opener": 1,
+      "uploaded_at": "2026-12-13T03:20:52.637384+03:00"
     }
   },
   "playlists": {
     "shorts": "PLFXTo9WR6jHM",
     "full": "PLctPwv7NVC-I"
   },
-  "hook_index": 4,
-  "opener_index": 1,
-  "last_mission_key": "P1",
+  "hook_index": 6,
+  "opener_index": 2,
+  "last_mission_key": "P2",
   "skipped": {},
   "cursor": null,
   "mission_count": 0,
   "used_files": [
     "1m3zpjtzZ82DGwIgKE8kh8AweVc-Zhl0_",
     "1P1NVQ0fhaYt8XjaphUxHUNP-rAsYV91A",
-    "1dYOYUDtvgRpmJc_R416IhsR_YsX9C4t0"
+    "1dYOYUDtvgRpmJc_R416IhsR_YsX9C4t0",
+    "1rf8Li8dHC17e0LdmOjCFHNbnPtNzBxpT",
+    "19WbTGfKverup3fIGpuuSoOuWj7QnMoJd"
   ],
   "clips": {
     "1aqP88LazqrN_llMV5KrxCTCblDxSitn9": "UWCO5DPhtkU",
@@ -87,6 +104,36 @@
       "uploaded": "2026-12-12T21:21:35.429949+00:00",
       "state": "waiting",
       "reason": ""
+    },
+    {
+      "id": "6hD3V9-QTMs",
+      "kind": "full",
+      "slot": "18:00",
+      "key": "P2",
+      "parent": null,
+      "uploaded": "2026-12-13T00:20:44.969275+00:00",
+      "state": "waiting",
+      "reason": ""
+    },
+    {
+      "id": "DShYKKiysZw",
+      "kind": "short",
+      "slot": "21:00",
+      "key": "P2",
+      "parent": "6hD3V9-QTMs",
+      "uploaded": "2026-12-13T00:20:50.316392+00:00",
+      "state": "waiting",
+      "reason": ""
+    },
+    {
+      "id": "xCPytnI4zik",
+      "kind": "short",
+      "slot": "21:00",
+      "key": "P2",
+      "parent": "6hD3V9-QTMs",
+      "uploaded": "2026-12-13T00:20:52.413029+00:00",
+      "state": "waiting",
+      "reason": ""
     }
   ],
   "notes": [],
@@ -137,9 +184,31 @@
       "size_gb": 0.0,
       "registered": "2026-12-12T21:36:35+00:00",
       "deleted": "2026-12-12T23:33:51+00:00"
+    },
+    "1rf8Li8dHC17e0LdmOjCFHNbnPtNzBxpT": {
+      "name": "Grand Theft Auto VI_20261213002026.webm",
+      "video": "6hD3V9-QTMs",
+      "key": "P2",
+      "seq": 6,
+      "size_gb": 1.93,
+      "registered": "2026-12-13T00:20:48+00:00"
+    },
+    "19WbTGfKverup3fIGpuuSoOuWj7QnMoJd": {
+      "name": "Grand Theft Auto VI_20261213002316.webm",
+      "video": "6hD3V9-QTMs",
+      "key": "P2",
+      "seq": 7,
+      "size_gb": 2.59,
+      "registered": "2026-12-13T00:20:48+00:00"
     }
   },
-  "raw_seq": 5,
+  "raw_seq": 7,
   "inbox_waiting": [],
-  "tail_key": "P1"
+  "tail_key": "P2",
+  "text_hashes": {
+    "shorts": "1412812e2867",
+    "full": "b1c9cb70ca53"
+  },
+  "side_folder_id": "1jwMNsT8IKURfGePCLHyC4j1uIhpjhlB-",
+  "side_done": {}
 }
