@@ -124,7 +124,7 @@ class Google:
             downloader = MediaIoBaseDownload(fh, request, chunksize=64 * 1024 * 1024)
             done = False
             while not done:
-                status, done = downloader.next_chunk()
+                status, done = downloader.next_chunk(num_retries=5)
                 if status:
                     print(f"  download {int(status.progress() * 100)}%")
         return path
@@ -235,7 +235,7 @@ class Google:
                                           media_body=media)
         response = None
         while response is None:
-            status, response = request.next_chunk()
+            status, response = request.next_chunk(num_retries=5)
             if status:
                 print(f"  upload {int(status.progress() * 100)}%")
         print("  uploaded", response["id"])
