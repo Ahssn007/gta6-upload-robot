@@ -1,4 +1,4 @@
-name: Thumbnail research (run by hand)
+name: Remove temporary thumbnail research folder (run by hand)
 
 on:
   workflow_dispatch: {}
@@ -7,25 +7,29 @@ permissions:
   contents: read
 
 jobs:
-  research:
+  cleanup:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg tesseract-ocr tesseract-ocr-ara
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r requirements.txt pillow
-      - name: Research
+      - run: pip install -r requirements.txt
+      - name: Delete the temporary research folder in Drive
         env:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
           DRIVE_REFRESH_TOKEN: ${{ secrets.DRIVE_REFRESH_TOKEN }}
-        run: python tools/thumb_research.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: research
-          path: research/
-          retention-days: 2
+        run: |
+          python - <<'PY'
+          import sys, os
+          sys.path.insert(0, os.getcwd())
+          from robot.google_api import Google
+          g = Google()
+          q = "name = 'Thumbnail research (temporary)' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+          for f in g.drive.files().list(q=q, fields="files(id,name)").execute().get("files", []):
+              g.drive.files().delete(fileId=f["id"]).execute()
+              print("deleted", f["id"])
+          PY
