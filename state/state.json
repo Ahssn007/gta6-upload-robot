@@ -30,7 +30,11 @@
       ],
       "complete": true,
       "opener": 1,
-      "uploaded_at": "2026-12-13T03:20:52.637384+03:00"
+      "uploaded_at": "2026-12-13T03:20:52.637384+03:00",
+      "caption_langs": [
+        "en"
+      ],
+      "text_hash": "d51336092c0b"
     }
   },
   "playlists": {
@@ -112,8 +116,8 @@
       "key": "P2",
       "parent": null,
       "uploaded": "2026-12-13T00:20:44.969275+00:00",
-      "state": "waiting",
-      "reason": ""
+      "state": "held",
+      "reason": "blocked in 2 countries (likely a copyright claim)"
     },
     {
       "id": "DShYKKiysZw",
@@ -122,8 +126,8 @@
       "key": "P2",
       "parent": "6hD3V9-QTMs",
       "uploaded": "2026-12-13T00:20:50.316392+00:00",
-      "state": "waiting",
-      "reason": ""
+      "state": "held",
+      "reason": "blocked in 1 countries (likely a copyright claim)"
     },
     {
       "id": "xCPytnI4zik",
@@ -136,7 +140,10 @@
       "reason": ""
     }
   ],
-  "notes": [],
+  "notes": [
+    "2026-12-13 11:58 HELD full 6hD3V9-QTMs (P2): blocked in 2 countries (likely a copyright claim). Fix it in YouTube Studio (Erase song or Trim) before it can go public.",
+    "2026-12-13 11:58 HELD short DShYKKiysZw (P2): blocked in 1 countries (likely a copyright claim). Fix it in YouTube Studio (Erase song or Trim) before it can go public."
+  ],
   "status_file_id": "1fRIiCpVvRqw_Ba7TkYjlewdUMssFXylE",
   "checks_folder_id": "107B0kqlxiHz0iKtlnpRUtSFgyQtmRF_9",
   "raw": {
@@ -207,7 +214,8 @@
   "tail_key": "P2",
   "text_hashes": {
     "shorts": "1412812e2867",
-    "full": "b1c9cb70ca53"
+    "full": "b1c9cb70ca53",
+    "channel": "9f617eec1524"
   },
   "side_folder_id": "1jwMNsT8IKURfGePCLHyC4j1uIhpjhlB-",
   "side_done": {}
