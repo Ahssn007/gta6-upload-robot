@@ -70,6 +70,44 @@ for r in rows[:60]:
                                             "saturation", "brightness", "colours", "ocr")},
                      ensure_ascii=False))
 
+print("=== BY QUERY ===")
+for lang, q, dur in QUERIES:
+    print("##", q)
+    for r in [r for r in rows if q in r["queries"]][:12]:
+        print(json.dumps({k: r.get(k) for k in ("n", "views", "duration", "channel", "title", "ocr")},
+                         ensure_ascii=False))
+
+# Views as a multiple of each channel's own median (last 30 uploads), long videos only.
+import re, statistics
+def secs(d):
+    m = re.match(r"P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", d or "")
+    dd, h, mi, se = [int(x or 0) for x in m.groups()] if m else (0, 0, 0, 0)
+    return dd * 86400 + h * 3600 + mi * 60 + se
+longs = [r for r in rows if secs(r.get("duration")) >= 600 and secs(r.get("duration")) < 5 * 3600]
+chans = {}
+for r in longs[:40]:
+    chans.setdefault(r["channel"], []).append(r)
+print("=== OUTLIERS (long videos, views / channel median of last 30 uploads) ===")
+cache = {}
+for r in longs[:40]:
+    try:
+        cid = yt.videos().list(part="snippet", id=r["id"]).execute()["items"][0]["snippet"]["channelId"]
+        if cid not in cache:
+            up = yt.channels().list(part="contentDetails", id=cid).execute()["items"][0][
+                "contentDetails"]["relatedPlaylists"]["uploads"]
+            vids = [i["contentDetails"]["videoId"] for i in yt.playlistItems().list(
+                part="contentDetails", playlistId=up, maxResults=30).execute().get("items", [])]
+            vs = [int(v["statistics"].get("viewCount", 0)) for v in yt.videos().list(
+                part="statistics", id=",".join(vids)).execute().get("items", [])]
+            cache[cid] = statistics.median(vs) if len(vs) >= 4 else None
+        med = cache[cid]
+        if med:
+            print(json.dumps({"n": r.get("n"), "multiple": round(r["views"] / med, 2), "views": r["views"],
+                              "median": int(med), "channel": r["channel"], "title": r["title"]},
+                             ensure_ascii=False))
+    except Exception as exc:
+        print("median failed", r["channel"], exc)
+
 # Contact sheets of the thumbnails, 4 x 4, numbered.
 thumbs = sorted(f for f in os.listdir(f"{OUT}/thumbs"))
 for s in range(0, len(thumbs), 16):
@@ -106,4 +144,27 @@ for fid, info in (st.get("raw") or {}).items():
                         "-vf", "scale=1280:-2", "-q:v", "3", "-y", out])
         t += step
     os.remove(src)
-print("frames:", len(os.listdir(f"{OUT}/frames")))
+frames = sorted(os.listdir(f"{OUT}/frames"))
+print("frames:", len(frames))
+for s0 in range(0, len(frames), 20):
+    sheet = Image.new("RGB", (5 * 384, 4 * 216), "black")
+    d = ImageDraw.Draw(sheet)
+    for j, f in enumerate(frames[s0:s0 + 20]):
+        im = Image.open(f"{OUT}/frames/{f}").convert("RGB").resize((384, 216))
+        x, y = (j % 5) * 384, (j // 5) * 216
+        sheet.paste(im, (x, y))
+        d.rectangle([x, y, x + 150, y + 22], fill="black")
+        d.text((x + 4, y + 5), f[:-4], fill="yellow")
+    sheet.save(f"{OUT}/frames-sheet-{s0 // 20 + 1}.jpg", quality=85)
+
+# Hand the files over through Drive: one temporary folder beside the robot's checks.
+parent = g.checks_folder(st)
+folder = g.drive.files().create(body={"name": "Thumbnail research (temporary)", "parents": [parent],
+                                      "mimeType": "application/vnd.google-apps.folder"},
+                                fields="id").execute()["id"]
+from googleapiclient.http import MediaFileUpload
+up = [f for f in os.listdir(OUT) if f.endswith(".jpg")] + [f"frames/{f}" for f in frames]
+for f in up + ["videos.json"]:
+    g.drive.files().create(body={"name": f.replace("/", "_"), "parents": [folder]},
+                           media_body=MediaFileUpload(f"{OUT}/{f}"), fields="id").execute()
+print("DRIVE FOLDER:", folder, "files:", len(up) + 1)
