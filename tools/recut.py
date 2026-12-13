@@ -131,6 +131,7 @@ def main():
     if MODE == "clean":
         return clean(g, st)
     if MODE == "scan":
+        os.makedirs(WORK, exist_ok=True)
         for fid, r in st["raw"].items():
             if r.get("key") == "P2" and r.get("keep"):
                 tag = "f1" if fid.startswith("1rf8") else "f2"
