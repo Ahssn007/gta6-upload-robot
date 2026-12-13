@@ -358,7 +358,7 @@ class Google:
         """What the channel shows now: English description and the translations."""
         ch = self.yt.channels().list(part="brandingSettings,localizations", mine=True).execute()["items"][0]
         return ((ch.get("brandingSettings") or {}).get("channel") or {}).get("description", ""), \
-            {k: v.get("description", "") for k, v in (ch.get("localizations") or {}).items()}
+            {k: v.get("description", "") for k, v in sorted((ch.get("localizations") or {}).items())}
 
     def set_banner(self, png_path):
         """Upload the channel banner (2560x1440, under 6 MB) and put it on the channel."""
@@ -381,9 +381,15 @@ class Google:
         branding["channel"].update({"description": texts.CHANNEL_DESCRIPTION["en"],
                                     "keywords": texts.CHANNEL_KEYWORDS,
                                     "defaultLanguage": "en"})
-        localizations = {lang: {"title": "GTA 6 Gameplay by Ahsan",
-                                "description": texts.CHANNEL_DESCRIPTION[lang]}
-                         for lang in texts.LANGS if lang != "en"}
+        # The channel may already use regional keys set in Studio (ar_EG, ur_PK, en_US):
+        # write our text under those keys too, so no old translation is left showing.
+        keys = set(channel.get("localizations") or {}) | {l for l in texts.LANGS if l != "en"}
+        localizations = {}
+        for key in keys:
+            lang = key.split("_")[0].split("-")[0]
+            if lang in texts.LANGS:
+                localizations[key] = {"title": "GTA 6 Gameplay by Ahsan",
+                                      "description": texts.CHANNEL_DESCRIPTION[lang]}
         # YouTube refuses brandingSettings together with any other part, so two updates:
         # first the English text and default language, then the translations.
         self.yt.channels().update(part="brandingSettings", body={

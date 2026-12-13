@@ -1089,7 +1089,7 @@ def main():
         en, loc = g.channel_text()
         print("English description now:", en[:120], "...")
         for lang, d in loc.items():
-            print(f"{lang} description now:", d[:80], "...")
+            print(f"{lang} description now:", d[:160], "...")
     elif args.command == "weekly":
         weekly()
     elif args.command == "probe":
