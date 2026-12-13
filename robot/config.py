@@ -153,3 +153,8 @@ DRIVE_SIDE_NAME = "Side activities"
 SIDE_SECONDS_PER_SHORT = 420
 SIDE_MAX_SHORTS_PER_FILE = 4
 SIDE_FILES_PER_RUN = int(os.environ.get("SIDE_FILES_PER_RUN", "4"))
+
+# Prologue re-cut (Dec 14): Ahsan re-uploads the intro recordings from his laptop. Any loose
+# file recorded before Part 2's first file (PS5 name time) is held for tools/recut.py and is
+# never posted as a new part.
+RECUT_BEFORE = "2026-12-13T00:20:00+03:00"

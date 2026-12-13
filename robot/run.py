@@ -569,7 +569,11 @@ class DriveSource:
 
     def files(self):
         files, ready = self.g.loose_files()
-        return mark_runs(files), ready
+        cutoff = dt.datetime.fromisoformat(config.RECUT_BEFORE)
+        held = [f for f in files if f["recorded"] < cutoff]
+        if held:
+            print(f"  {len(held)} recording(s) from before Part 2 kept aside for the Prologue re-cut")
+        return mark_runs([f for f in files if f["recorded"] >= cutoff]), ready
 
     def fetch(self, f, dest):
         return self.g.download(f["id"], dest)
