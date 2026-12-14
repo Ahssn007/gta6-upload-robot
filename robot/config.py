@@ -88,7 +88,7 @@ LOOSE_QUIET_MINUTES = 60        # wait until no new file arrived for this long (
 MISSION_END_WORDS = [w.strip().upper() for w in os.environ.get(
     "MISSION_END_WORDS", "MISSION PASSED,MISSION COMPLETE,MISSION COMPLETED").split(",") if w.strip()]
 OCR_EVERY_SECONDS = 2           # look at one frame every 2 seconds
-CHAPTER_LOOKBACK_SECONDS = 25   # a chapter's opening scenes start up to this long before its card
+CHAPTER_OPENING_SECONDS = 8     # Chapter 1's opening montage starts 8 s before its card (seen Dec 14)
 END_PAD_SECONDS = 8             # keep a few seconds of the mission-passed screen
 # If no mission end shows up, cut a long video anyway so nothing waits forever.
 MIN_VIDEO_MINUTES = 40

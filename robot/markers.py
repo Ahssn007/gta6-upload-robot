@@ -107,29 +107,6 @@ def picture_cut(path, lo, hi):
     return round(lo + (int(np.argmax(change)) + 1) / fps, 2)
 
 
-def sound_rise(path, lo, hi):
-    """Where the sound gets much louder between lo and hi: a chapter's song kicking in after
-    the quiet talk of the last cutscene. Snapped to the nearest scene cut within a second."""
-    import numpy as np
-    lo = max(lo, 0.0)
-    pcm = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{lo:.2f}", "-i", path, "-t",
-                          f"{hi - lo:.2f}", "-vn", "-ac", "1", "-ar", "8000", "-f", "s16le", "-"],
-                         capture_output=True).stdout
-    x = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768
-    step = 800                                   # 0.1 s
-    n = len(x) // step
-    if n < 30:
-        return hi
-    rms = np.sqrt((x[: n * step].reshape(n, step) ** 2).mean(axis=1)) + 1e-4
-    db = 20 * np.log10(rms)
-    w = 15                                       # 1.5 s before vs after
-    rise = [db[i:i + w].mean() - db[i - w:i].mean() for i in range(w, n - w)]
-    t = lo + (w + int(np.argmax(rise))) * 0.1
-    near = picture_cut(path, t - 1.0, t + 1.0)
-    print(f"  sound rises most at {t:.1f} s (+{max(rise):.0f} dB); scene cut at {near:.1f} s")
-    return near
-
-
 def screen_marks(path, start=0.0):
     """What the game writes on screen: chapter cards [t] and mission names [(t, chapter, name)]."""
     if not shutil.which("tesseract"):
@@ -155,14 +132,15 @@ def mission_starts(path, start=0.0):
     """[{"cut", "seen", "chapter", "name"}]: where each mission that starts in this file begins.
 
     "seen" is when its name shows; "cut" is where its opening starts: for a chapter's first
-    mission, just before the chapter card's opening scenes; otherwise the scene cut in the
-    half minute before the name."""
+    mission, the scene cut about CHAPTER_OPENING_SECONDS before the chapter card (the
+    opening montage); otherwise the scene cut in the half minute before the name."""
     cards, names = screen_marks(path, start)
     out = []
     for t, chapter, name in names:
         card = next((c for c in reversed(cards) if 0 < t - c <= 90), None)
         if card is not None:
-            cut = sound_rise(path, card - config.CHAPTER_LOOKBACK_SECONDS, card)
+            lead = card - config.CHAPTER_OPENING_SECONDS
+            cut = picture_cut(path, lead - 1.5, lead + 1.5)
         else:
             cut = picture_cut(path, t - config.MISSION_LOOKBACK_SECONDS, t - 1)
         print(f"  mission '{name}' (chapter {chapter}) named at {t:.0f} s, starts at {cut:.1f} s"
