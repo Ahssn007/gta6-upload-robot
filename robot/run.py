@@ -737,6 +737,7 @@ def process_loose(src, g, st, dry_out=None):
     pieces = []          # dicts: i, path, start, end, dur
     total = 0.0
     found_end = False
+    seen = []            # mission names shown at the start of this video
     # A trimmed set (pieces of up to 3 minutes saved together) is one video of its own.
     set_id = files[idx].get("trimmed_set") if idx < len(files) else None
     last_i = len(files) - 1
@@ -751,15 +752,28 @@ def process_loose(src, g, st, dry_out=None):
         start = offset if i == idx else 0.0
         print(f"  {f['name']}: {round(dur / 60, 1)} min, {round(int(f.get('size') or 0) / 1024 ** 3, 2)} GB, "
               f"from minute {round(start / 60)}")
-        # A whole set is never split. Elsewhere, ignore an end screen in the first minute:
-        # it belongs to the previous video.
-        ends = [] if set_id else [t for t in markers.mission_ends(path, start) if t > start + 60]
-        if ends:
-            end = min(ends[0] + config.END_PAD_SECONDS, dur)
+        # A whole set is never split. Elsewhere the video ends where the next mission starts
+        # (its name shows in the corner; a chapter card before it) or at a mission-passed
+        # screen. A mark in the first minute is this video's own start, not its end.
+        own = start + 60 if i == idx else -1   # only the video's first minute is its own start
+        if set_id:
+            cuts = []
+        else:
+            starts = markers.mission_starts(path, start)
+            seen += [s_ for s_ in starts if s_["seen"] <= own]
+            cuts = sorted([t + config.END_PAD_SECONDS for t in markers.mission_ends(path, start)] +
+                          [s_["cut"] for s_ in starts if s_["seen"] > own])
+            cuts = [t for t in cuts if t > max(own, start)]
+        if cuts and cuts[0] <= start + 1 and pieces:
+            found_end = True     # the next mission starts with this file: the video is done
+            print("  the next mission starts with this recording")
+            break
+        if cuts:
+            end = min(cuts[0], dur)
             pieces.append({"i": i, "path": path, "start": start, "end": end, "dur": dur})
             total += end - start
             found_end = True
-            print(f"  mission end found at minute {round(ends[0] / 60, 1)}")
+            print(f"  mission end found at minute {round(end / 60, 1)}")
             break
         pieces.append({"i": i, "path": path, "start": start, "end": dur, "dur": dur})
         total += dur - start
@@ -829,10 +843,13 @@ def process_loose(src, g, st, dry_out=None):
     labels = load_labels()
     c = m = None
     name = ""
+    screen = seen[0] if seen else None
     if found_end:
         m = st["mission_count"] + 1
         lab = labels.get(str(m), {})
         c, name = lab.get("chapter"), lab.get("name", "")
+        if screen and config.USE_SCREEN_NAMES and not lab.get("name"):
+            c, name = screen["chapter"], screen["name"]
     key = f"P{st['next_part']}"
 
     last = pieces[-1]
@@ -854,8 +871,11 @@ def process_loose(src, g, st, dry_out=None):
             cleanup.register_raw(s, f, vid, key)
         s["cursor"] = new_cursor
         s["used_files"] = (s.get("used_files") or []) + [f["id"] for f in consumed]
+        if screen and key in s["missions"]:
+            s["missions"][key]["screen_name"] = [screen["chapter"], screen["name"]]
         if found_end and not name:
-            note(s, f"Mission {m} has no name yet (Part {s['next_part'] - 1}).")
+            note(s, f"Mission {m} has no name yet (Part {s['next_part'] - 1})"
+                    + (f"; the screen says '{screen['name']}'." if screen else "."))
 
     print(f"== {key}: {round(total / 60)} min, mission {m or '?'}")
     if dry_out:

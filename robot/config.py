@@ -97,6 +97,15 @@ MAX_VIDEO_MINUTES = 75
 HOLD_UNFINISHED_DAYS = 3
 MIN_TAIL_SECONDS = 120          # a leftover shorter than this is joined to the next video
 LABELS_FILE = os.environ.get("LABELS_FILE", "state/labels.json")
+# GTA 6 shows no "mission passed" screen (checked on Part 2, Dec 14). A mission starts when its
+# name shows small and pink in the bottom-right corner; a chapter starts with a big pink card.
+MISSIONS_FILE = os.path.join(os.path.dirname(__file__), "missions.json")
+MISSION_LOOKBACK_SECONDS = 30   # a mission's opening scene starts up to this long before its name
+CHAPTER_CARD_PINK = 150         # pink pixels mid-screen (160x90 frame) that make a chapter card
+TITLE_CORNER_PINK = 6           # pink pixels in the bottom-right corner worth reading
+# Put the on-screen mission name into titles and thumbnails. Off until Ahsan says yes to the
+# new style; the robot still notes the name it read for each video (missions[...]["screen_name"]).
+USE_SCREEN_NAMES = os.environ.get("USE_SCREEN_NAMES", "0") == "1"
 # Subtitle files: the robot saves each full video's English subtitles here as
 # <video id>.en.srt; Claude adds <video id>.ar.srt and <video id>.ur.srt at review,
 # and the next run uploads them. Titles mention Arabic & Urdu subtitles only once both are up.

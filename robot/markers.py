@@ -1,4 +1,4 @@
-"""Find where missions end: read the 'MISSION PASSED' type screen with OCR (tesseract)."""
+"""Read the screen with OCR (tesseract): mission names, chapter cards, the pause menu, and\nany 'MISSION PASSED' type screen (GTA 6 seems to show none)."""
 import glob
 import os
 import re
@@ -27,13 +27,6 @@ def _hit(text):
     return len(tokens) <= 6 and any(t in ("PASSED", "COMPLETE", "COMPLETED") for t in tokens)
 
 
-def _is_chapter(text):
-    """The big 'CHAPTER I' card that opens each chapter: the word alone on screen."""
-    words = " ".join(_norm(text))
-    tokens = [t for t in words.split() if len(t) > 2]
-    return bool(re.search(r"CHAPTER", words)) and len(tokens) <= 3
-
-
 def _is_menu(text):
     words = " ".join(_norm(text))
     return sum(1 for w in config.PAUSE_MENU_WORDS if w in words) >= config.PAUSE_MENU_MIN_HITS
@@ -45,38 +38,114 @@ def mission_ends(path, start=0.0):
     return _merge_runs([t for t, kind in hits if kind == "end"])
 
 
-def chapter_logos(path, start=0.0):
-    """Seconds where a chapter card ('CHAPTER I') is on screen, first frame of each."""
-    hits = _scan(path, start, config.OCR_EVERY_SECONDS, crop="crop=iw*0.8:ih*0.45:iw*0.1:ih*0.2,")
-    logos = []
-    for t in [t for t, kind in hits if kind == "chapter"]:
-        if not logos or t - logos[-1][1] > 30:
-            logos.append([t, t])
-        else:
-            logos[-1][1] = t
-    return [a for a, _ in logos]
-
-
-def chapter_cut(path, logo_t, back=None):
-    """Where the chapter really starts: its opening scenes run a few seconds before the card.
-
-    The sharpest change of picture brightness in the seconds before the card (out of the last
-    dark cutscene into the bright opening). Falls back to the card itself."""
+def _pink(path, start=0.0):
+    """Per second from `start`: pink pixels mid-screen and in the bottom-right corner (160x90)."""
     import numpy as np
-    back = back or config.CHAPTER_LOOKBACK_SECONDS
-    lo = max(logo_t - back, 0.0)
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{start:.2f}", "-i", path, "-vf",
+                          "fps=1,scale=160:90", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                         capture_output=True).stdout
+    fr = np.frombuffer(raw, dtype=np.uint8).reshape(-1, 90, 160, 3).astype(np.int16)
+    pink = (fr[..., 0] > 190) & (fr[..., 2] > 120) & (fr[..., 0] - fr[..., 1] > 70)
+    return pink[:, 25:65, 16:144].sum(axis=(1, 2)), pink[:, 80:90, 110:160].sum(axis=(1, 2))
+
+
+def _mission_names():
+    import json
+    try:
+        with open(config.MISSIONS_FILE, encoding="utf-8") as f:
+            chapters = json.load(f)["chapters"]
+    except (OSError, ValueError, KeyError):
+        return []
+    return [(int(c), n) for c, ch in chapters.items() for n in ch["missions"] if int(c) > 0]
+
+
+def _match_name(text):
+    """The mission from the list that the corner text spells, or None.
+
+    The name is in capitals; subtitles near it are not, so capitals alone are tried too."""
+    import difflib
+    tries = []
+    for line in text.splitlines():
+        tries.append(line)
+        tries.append(" ".join(w for w in line.split() if w.isupper()))
+    best, score = None, 0.0
+    for t in tries:
+        clean = re.sub(r"[^A-Z ]+", "", t.upper()).strip()
+        if len(clean) < 3:
+            continue
+        for chapter, name in _mission_names():
+            r = difflib.SequenceMatcher(None, clean, re.sub(r"[^A-Z ]+", "", name.upper())).ratio()
+            if r > score:
+                best, score = (chapter, name), r
+    return best if score >= 0.75 else None
+
+
+def _read_corner(path, t):
+    tmp = tempfile.mkdtemp(prefix="corner")
+    try:
+        img = os.path.join(tmp, "c.png")
+        media.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{t:.2f}", "-i", path, "-frames:v", "1",
+                   "-vf", "crop=iw*0.35:ih*0.12:iw*0.65:ih*0.88,scale=iw*3:-2,format=gray", img])
+        return subprocess.run(["tesseract", img, "stdout", "--psm", "11", "-l", "eng"],
+                              capture_output=True, text=True).stdout
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def picture_cut(path, lo, hi):
+    """The sharpest change of picture between lo and hi seconds: a scene cut."""
+    import numpy as np
+    lo = max(lo, 0.0)
     fps = 5
     out = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{lo:.2f}", "-i", path, "-t",
-                          f"{logo_t - lo:.2f}", "-vf", f"fps={fps},scale=64:36,format=gray",
+                          f"{max(hi - lo, 0.4):.2f}", "-vf", f"fps={fps},scale=64:36,format=gray",
                           "-f", "rawvideo", "-"], capture_output=True).stdout
     frames = np.frombuffer(out, dtype=np.uint8).reshape(-1, 36, 64).astype(np.float32)
     if len(frames) < 2:
-        return logo_t
+        return hi
     change = np.abs(np.diff(frames, axis=0)).mean(axis=(1, 2))
-    i = int(np.argmax(change))
-    print(f"  chapter card at {logo_t:.0f} s; opening starts at {lo + (i + 1) / fps:.1f} s "
-          f"(picture change {change[i]:.0f})")
-    return round(lo + (i + 1) / fps, 2)
+    return round(lo + (int(np.argmax(change)) + 1) / fps, 2)
+
+
+def screen_marks(path, start=0.0):
+    """What the game writes on screen: chapter cards [t] and mission names [(t, chapter, name)]."""
+    if not shutil.which("tesseract"):
+        return [], []
+    mid, corner = _pink(path, start)
+    cards = []
+    for i, v in enumerate(mid):
+        if v >= config.CHAPTER_CARD_PINK and not (cards and start + i - cards[-1] <= 60):
+            cards.append(start + i)
+    names, last = [], -999
+    for i, v in enumerate(corner):
+        t = start + i
+        if v < config.TITLE_CORNER_PINK or t - last < 20:
+            continue
+        hit = _match_name(_read_corner(path, t + 0.5))
+        if hit:
+            names.append((t, hit[0], hit[1]))
+            last = t
+    return cards, names
+
+
+def mission_starts(path, start=0.0):
+    """[{"cut", "seen", "chapter", "name"}]: where each mission that starts in this file begins.
+
+    "seen" is when its name shows; "cut" is where its opening starts: for a chapter's first
+    mission, just before the chapter card's opening scenes; otherwise the scene cut in the
+    half minute before the name."""
+    cards, names = screen_marks(path, start)
+    out = []
+    for t, chapter, name in names:
+        card = next((c for c in reversed(cards) if 0 < t - c <= 90), None)
+        if card is not None:
+            cut = picture_cut(path, card - config.CHAPTER_LOOKBACK_SECONDS, card)
+        else:
+            cut = picture_cut(path, t - config.MISSION_LOOKBACK_SECONDS, t - 1)
+        print(f"  mission '{name}' (chapter {chapter}) named at {t:.0f} s, starts at {cut:.1f} s"
+              + (f" (chapter card at {card:.0f} s)" if card is not None else ""))
+        out.append({"cut": max(cut, start), "seen": t, "chapter": chapter, "name": name})
+    return out
 
 
 def _merge_runs(hits):
@@ -103,7 +172,7 @@ def menu_spans(path, step=1.0):
 
 
 def _scan(path, start, step, crop):
-    """OCR one frame every `step` seconds; yields (second, "end"|"menu"|"chapter").
+    """OCR one frame every `step` seconds; yields (second, "end"|"menu").
 
     The same scan is asked for twice (mission ends, chapter cards), so it is kept once."""
     key = (path, round(start, 2), step, crop, os.path.getmtime(path) if os.path.exists(path) else 0)
@@ -144,8 +213,6 @@ def _scan_once(path, start, step, crop):
                     hits.append((t, "menu"))
                 elif _hit(page):
                     hits.append((t, "end"))
-                elif _is_chapter(page):
-                    hits.append((t, "chapter"))
         return hits
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

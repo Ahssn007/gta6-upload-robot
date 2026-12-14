@@ -155,9 +155,12 @@ def main():
           f"{b_raw['name']} {media.duration(b):.0f} s")
 
     # Where Chapter 1 starts.
-    logos = markers.chapter_logos(a)
-    print("Chapter cards found at:", logos)
-    cut = markers.chapter_cut(a, logos[0]) if logos else None
+    starts_a = markers.mission_starts(a)
+    starts_b = markers.mission_starts(b)
+    print("Missions starting in file 1:", starts_a)
+    print("Missions starting in file 2:", starts_b)
+    first = next((x for x in starts_a if x["name"] == "Gone Fishing"), None)
+    cut = first["cut"] if first else None
     if not cut or abs(cut - CHAPTER1_FALLBACK) > 15:
         print(f"  using the cut seen by eye ({CHAPTER1_FALLBACK} s) instead of {cut}")
         cut = CHAPTER1_FALLBACK

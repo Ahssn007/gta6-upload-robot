@@ -1,0 +1,11 @@
+{
+  "_source": "PowerPyx full walkthrough and KeenGamer chapter guide, read 13 Dec 2026; names agree in both. Order inside a chapter can vary (some missions are open in any order), so the on-screen name decides; this list is a spelling check and fallback.",
+  "chapters": {
+    "0": {"name": "Prologue", "missions": ["Prologue"]},
+    "1": {"name": "Just Like Paradise", "missions": ["Gone Fishing", "Gear Up", "Lab Fees", "Just a Scratch", "Unwanted Attention", "Pipework", "Hey Arnold!", "Island Dreams", "Feng Shui", "Coming Home", "Clean Up After Donnie", "Buck Me", "Down to Earth", "Day Release", "Clear Skies", "Swamped", "Don Gone", "Recalibration", "Tourist Trap", "Home Sweet Home", "Discharge Time"]},
+    "2": {"name": "Paradise Lost", "missions": ["What's in the Bag?", "Ambulance Chaser", "Just Moved In", "Girls' Trip", "Moses", "Daily Driver", "Slam Dunk", "Breakfast Run", "Coffee Break", "Afternoon Delight", "Checking Out"]},
+    "3": {"name": "Tits Ass Drug Money", "missions": ["Welcome to Vice City", "Dealer's Choice", "Meet the Heders", "Dubious Provenance", "Mami Knows Best", "South Leonida Real Estate", "Here, Kitty Kitty", "Car Service", "Top Billing", "Boobie Time", "First Impressions", "Caught Slipping", "Crosstown Traffic", "Credit Check", "Sinfrontera National Bank", "Security Expert", "Ride or Die", "Company Property", "The Missing Link", "Safe Word", "Cooties", "Bricked Up", "Hidden Charges", "The Cartel Heist"]},
+    "4": {"name": "Vice City, Baby", "missions": ["Ocean Beach", "Another Life", "Company Cars", "Lawyer Up", "Party Hard", "Heavy Lifting", "Photo/Shoot", "Making Gainz", "Watch It", "Cash Injections", "Amateur Hour", "Dirty Work", "Too Much Baggage", "Adventures in Babysitting", "Fresh Evidence", "Power Play", "Child's Play", "Headliners", "Close Surveillance", "Delivery Method", "Team Building", "Fully Catered", "VCIA Takedown", "Sunset", "Starting From Zero"]},
+    "5": {"name": "Top of the World, Ma", "missions": ["Bird in the Hand", "Taking Liberties", "VC Baby", "Doggie Bag", "Operation Savage Glory", "Protective Custody", "The End of the Road"]}
+  }
+}
