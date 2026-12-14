@@ -162,9 +162,8 @@ def main():
     print("Missions starting in file 2:", starts_b)
     first = next((x for x in starts_a if x["name"] == "Gone Fishing"), None)
     cut = first["cut"] if first else None
-    if not cut or abs(cut - CHAPTER1_FALLBACK) > 1:
-        print(f"  using the cut seen by eye ({CHAPTER1_FALLBACK} s) instead of {cut}")
-        cut = CHAPTER1_FALLBACK
+    print(f"  the robot finds the cut at {cut} s; using the one seen by eye ({CHAPTER1_FALLBACK} s)")
+    cut = CHAPTER1_FALLBACK
     if MODE == "marks":
         return
     ends_a = markers.mission_ends(a, cut)
