@@ -6,6 +6,7 @@ Gone Fishing). Today Part 1 is the intro and Part 2 starts with the end of Lucia
 
   check   : make both videos, upload nothing to YouTube; print the cut points and put
             picture sheets of every cut in "Re-cut check (temporary)" in Robot checks.
+  marks   : only find where the missions start in Part 2 (quick test of the robot's eyes).
   scan    : read the screen of Part 2's files once a second (mission names in the bottom
             right corner, big text mid-screen, pink chapter cards) and print what it finds.
   clean   : delete the temporary check folders from Drive.
@@ -156,14 +157,16 @@ def main():
 
     # Where Chapter 1 starts.
     starts_a = markers.mission_starts(a)
-    starts_b = markers.mission_starts(b)
+    starts_b = [] if MODE == "marks" else markers.mission_starts(b)
     print("Missions starting in file 1:", starts_a)
     print("Missions starting in file 2:", starts_b)
     first = next((x for x in starts_a if x["name"] == "Gone Fishing"), None)
     cut = first["cut"] if first else None
-    if not cut or abs(cut - CHAPTER1_FALLBACK) > 15:
+    if not cut or abs(cut - CHAPTER1_FALLBACK) > 1:
         print(f"  using the cut seen by eye ({CHAPTER1_FALLBACK} s) instead of {cut}")
         cut = CHAPTER1_FALLBACK
+    if MODE == "marks":
+        return
     ends_a = markers.mission_ends(a, cut)
     ends_b = markers.mission_ends(b)
     print(f"Mission-end screens: first file {ends_a}, second file {ends_b}")

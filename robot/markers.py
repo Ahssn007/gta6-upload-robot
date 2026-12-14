@@ -92,8 +92,12 @@ def _read_corner(path, t):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def picture_cut(path, lo, hi):
-    """The sharpest change of picture between lo and hi seconds: a scene cut."""
+def picture_cut(path, lo, hi, brightness=False):
+    """The sharpest change of picture between lo and hi seconds: a scene cut.
+
+    brightness=True looks for the biggest jump in overall brightness instead: a chapter's
+    opening comes out of the last (dark) cutscene into bright daylight, and the opening's own
+    quick cuts between bright scenes must not win."""
     import numpy as np
     lo = max(lo, 0.0)
     fps = 5
@@ -103,7 +107,10 @@ def picture_cut(path, lo, hi):
     frames = np.frombuffer(out, dtype=np.uint8).reshape(-1, 36, 64).astype(np.float32)
     if len(frames) < 2:
         return hi
-    change = np.abs(np.diff(frames, axis=0)).mean(axis=(1, 2))
+    if brightness:
+        change = np.abs(np.diff(frames.mean(axis=(1, 2))))
+    else:
+        change = np.abs(np.diff(frames, axis=0)).mean(axis=(1, 2))
     return round(lo + (int(np.argmax(change)) + 1) / fps, 2)
 
 
@@ -139,7 +146,7 @@ def mission_starts(path, start=0.0):
     for t, chapter, name in names:
         card = next((c for c in reversed(cards) if 0 < t - c <= 90), None)
         if card is not None:
-            cut = picture_cut(path, card - config.CHAPTER_LOOKBACK_SECONDS, card)
+            cut = picture_cut(path, card - config.CHAPTER_LOOKBACK_SECONDS, card, brightness=True)
         else:
             cut = picture_cut(path, t - config.MISSION_LOOKBACK_SECONDS, t - 1)
         print(f"  mission '{name}' (chapter {chapter}) named at {t:.0f} s, starts at {cut:.1f} s"
