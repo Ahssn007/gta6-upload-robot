@@ -64,18 +64,38 @@ def note(st, text):
     st["notes"] = (st.get("notes") or [])[-30:] + [f"{stamp} {text}"]
 
 
+def choose_moments(path, count, speech=None, label=""):
+    """Where the Shorts come from: the best-moments picker, or the old loudest
+    stretch if it is switched off or fails. [{start or None, length or None, peak}]"""
+    if config.BEST_MOMENTS:
+        try:
+            from . import moments
+            safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in label)[:60]
+            log = os.path.join(config.MOMENTS_DIR, f"{dt.datetime.now(TZ):%Y%m%d-%H%M}-{safe}.json")
+            picks = moments.pick(path, count, speech=speech, log_path=log, label=label)
+            moments.keep_log_dir()
+            if picks:
+                return picks
+        except Exception as exc:  # never lose a Short over the picker
+            print("  best-moments picker failed, using the loudest stretch:", exc)
+    return [{"start": None, "length": None, "peak": p} for p in media.find_peaks(path, count=count)]
+
+
 def build_package(joined, work, n, c, m, name, st):
     """Everything except uploading: Shorts, thumbnail, subtitles and all texts."""
-    peaks = media.find_peaks(joined)
+    # subtitles first: where people talk tells the picker where the cutscenes are
+    srt = subs.make_srt(joined, os.path.join(work, "english.srt"))
+    speech = subs.speech_seconds(srt, media.duration(joined)) if srt else None
+    picks = choose_moments(joined, config.SHORTS_PER_MISSION, speech, label=f"P{n}")
     shorts = []
-    for i, peak in enumerate(peaks):
+    for i, mo in enumerate(picks):
         hook = texts.HOOKS[(st["hook_index"] + i) % len(texts.HOOKS)]
-        path = media.cut_short(joined, peak, hook["en"], os.path.join(work, f"short{i + 1}.mp4"))
-        shorts.append({"path": path, "peak": peak, "hook": hook})
-    thumb_at = peaks[0] if peaks else media.duration(joined) / 2
+        path = media.cut_short(joined, mo["peak"], hook["en"], os.path.join(work, f"short{i + 1}.mp4"),
+                               start=mo["start"], length=mo["length"])
+        shorts.append({"path": path, "peak": mo["peak"], "hook": hook})
+    thumb_at = picks[0]["peak"] if picks else media.duration(joined) / 2
     thumb = media.make_thumbnail(joined, thumb_at, top_line(n, c, m), name,
                                  os.path.join(work, "thumbnail.jpg"), number=m or n)
-    srt = subs.make_srt(joined, os.path.join(work, "english.srt"))
     titles = {lang: texts.mission_title(lang, n, c, m, name) for lang in texts.LANGS}
     return {"shorts": shorts, "thumbnail": thumb, "srt": srt, "titles": titles}
 
@@ -684,9 +704,11 @@ def process_clips(src, g, st, limit, dry_out=None):
             print(f"  cutting the pause menu out: {[(round(a, 1), round(b, 1)) for a, b in menus]}")
             path = media.cut_out(path, menus, os.path.join(work, f"clean{posted}.mp4")) or path
         hook = texts.HOOKS[st["hook_index"] % len(texts.HOOKS)]
-        peak = media.find_peaks(path, count=1)
-        short = media.cut_short(path, peak[0] if peak else 0, hook["en"],
-                                os.path.join(work, f"short{posted}.mp4"))
+        mo = choose_moments(path, 1, label="clip-" + f["name"])
+        mo = mo[0] if mo else {"start": None, "length": None, "peak": 0}
+        short = media.cut_short(path, mo["peak"], hook["en"],
+                                os.path.join(work, f"short{posted}.mp4"),
+                                start=mo["start"], length=mo["length"])
         titles = {lang: texts.short_title(lang, hook) for lang in texts.LANGS}
         full = st["playlists"].get("full")
         url = "https://www.youtube.com/playlist?list=" + full if full else None
@@ -983,9 +1005,11 @@ def process_side(g, st, limit):
         n = max(1, min(config.SIDE_MAX_SHORTS_PER_FILE, round(dur / config.SIDE_SECONDS_PER_SHORT)))
         print(f"== side activity {f['name']}: {round(dur / 60, 1)} min -> {n} Short(s)")
         ids = done.setdefault(f["id"], [])  # saved as it goes: a crash never posts twice
-        for i, peak in enumerate(media.find_peaks(path, count=n)[len(ids):], start=len(ids)):
+        picks = choose_moments(path, n, label="side-" + f["name"])
+        for i, mo in enumerate(picks[len(ids):], start=len(ids)):
             hook = texts.HOOKS[st["hook_index"] % len(texts.HOOKS)]
-            short = media.cut_short(path, peak, hook["en"], os.path.join(work, f"short{i}.mp4"))
+            short = media.cut_short(path, mo["peak"], hook["en"], os.path.join(work, f"short{i}.mp4"),
+                                    start=mo["start"], length=mo["length"])
             titles = {lang: texts.short_title(lang, hook) for lang in texts.LANGS}
             descs = {lang: texts.clip_description(lang, url) for lang in texts.LANGS}
             sid = g.upload_video(short, titles, descs, is_short=True)

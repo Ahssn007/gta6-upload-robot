@@ -162,3 +162,21 @@ the Inbox; the robot makes it) become Shorts only: about one per 7 minutes of fo
 a file, pause menus cut. They are never numbered as Walkthrough parts and never go into a
 chapter playlist; they go to the Shorts playlist and link to the full walkthrough. Their raw
 files are deleted from Drive like the others once the Shorts are safely up.
+
+## Best moments for Shorts (Dec 16)
+
+Shorts are no longer just "the loudest 8 seconds". `robot/moments.py` scores every
+recording for free with ffmpeg:
+
+1. Sound, whole recording: loudness, and sudden bangs (a jump over the last 15 s).
+   Seconds with talking (from the English subtitles) count against a spot, since talk
+   usually means a cutscene, which is slow and can spoil the story.
+2. Picture, only around the best-sounding spots (64x36 grey, 4 frames a second):
+   fast movement counts for a spot; hard camera cuts with no bang behind them,
+   black bars (letterboxed cutscene) and black screens count against it.
+
+The best spots at least 2 minutes apart become the Shorts (walkthrough parts, clips
+and Side activities alike), each tightened to its busiest 25-45 s with the peak at
+least 5 s in. Every pick's scores are kept in `state/moments/` (newest 30) for tuning.
+`BEST_MOMENTS=0` switches back to the old method; if the picker ever fails, the robot
+uses the old method by itself. Test without posting: Actions, "Best-moments test".

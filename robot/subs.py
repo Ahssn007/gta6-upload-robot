@@ -1,4 +1,6 @@
 """English subtitles from the game's dialogue, made for free with Whisper."""
+import os
+
 from . import config, media
 
 
@@ -49,3 +51,21 @@ def _read_wav(path):
             raise ValueError(f"unexpected WAV format {w.getframerate()} Hz, {w.getnchannels()} ch")
         data = w.readframes(w.getnframes())
     return np.frombuffer(data, dtype=np.int16).astype(np.float32) / 32768.0
+
+
+def speech_seconds(srt_path, total):
+    """1.0 for every second someone talks (from the subtitles), else 0.0."""
+    import numpy as np
+    out = np.zeros(int(total) + 1, dtype=np.float32)
+    if not srt_path or not os.path.exists(srt_path):
+        return None
+    def sec(t):
+        h, m, rest = t.strip().split(":")
+        s_, ms = rest.split(",")
+        return int(h) * 3600 + int(m) * 60 + int(s_) + int(ms) / 1000
+    with open(srt_path, encoding="utf-8") as f:
+        for line in f:
+            if "-->" in line:
+                a, b = line.split("-->")
+                out[int(sec(a)): int(sec(b)) + 1] = 1.0
+    return out

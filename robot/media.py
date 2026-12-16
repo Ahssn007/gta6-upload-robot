@@ -96,10 +96,13 @@ def _wrap(text, width=16):
     return [" ".join(words[:best]), " ".join(words[best:])]
 
 
-def cut_short(src, peak, hook_text, out_path):
-    """A vertical 1080x1920 Short around a peak, blurred fill, hook text on top."""
+def cut_short(src, peak, hook_text, out_path, start=None, length=None):
+    """A vertical 1080x1920 Short around a peak (or from `start` for `length` s),
+    blurred fill, hook text on top."""
     total = duration(src)
-    start = max(0.0, min(peak - config.SHORT_LEAD_SECONDS, total - config.SHORT_SECONDS))
+    length = float(length or config.SHORT_SECONDS)
+    if start is None:
+        start = max(0.0, min(peak - config.SHORT_LEAD_SECONDS, total - length))
     font = _escape_filter_path(config.FONT_FILE)
     lines = _wrap(hook_text.upper())
     size = 84 if max(len(x) for x in lines) <= 16 else 70
@@ -120,7 +123,7 @@ def cut_short(src, peak, hook_text, out_path):
         "[b]scale=1080:-2[fg];"
         "[bg][fg]overlay=(W-w)/2:(H-h)/2," + ",".join(texts) + ",fps=30,format=yuv420p[v]"
     )
-    run(["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.2f}", "-t", str(config.SHORT_SECONDS),
+    run(["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.2f}", "-t", f"{length:.2f}",
          "-i", src, "-filter_complex", vf, "-map", "[v]", "-map", "0:a?",
          "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-c:a", "aac", "-b:a", "160k",
          "-movflags", "+faststart", out_path])

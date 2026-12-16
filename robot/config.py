@@ -48,7 +48,9 @@ SHORTS_PER_MISSION = 2
 SHORT_SECONDS = 45            # length of each Short
 SHORT_LEAD_SECONDS = 25       # how much of the Short comes before the peak
 PEAK_MIN_GAP_SECONDS = 120    # two Shorts never come from the same minute
-SKIP_EDGE_SECONDS = 30        # ignore the first and last 30 s of a mission
+SKIP_EDGE_SECONDS = 30
+MOMENTS_DIR = "state/moments"   # score log of every best-moments pick (for tuning)
+BEST_MOMENTS = os.environ.get("BEST_MOMENTS", "1") == "1"  # 0 = old loudest-stretch method        # ignore the first and last 30 s of a mission
 HOOK_ON_SCREEN_SECONDS = 3
 
 # Subtitles (free, runs on the robot's own computer)
