@@ -30,6 +30,8 @@ MIN_LEN, MAX_LEN = 25, config.SHORT_SECONDS
 LEAD = 5                # the peak comes at least this many seconds into a Short
 CANDIDATE_GAP = 45      # candidates for pass 2 never overlap
 WEIGHTS = {"loud": 0.40, "punch": 0.25, "motion": 0.35}
+TALK_USELESS = 0.6       # above this share of seconds with words, ignore talk
+BARS_PENALTY = 1.5
 
 
 def _robust_z(x):
@@ -80,9 +82,11 @@ def picture(path, start, length):
     local = np.array([np.median(diff[max(0, i - 8):i + 9]) for i in range(len(diff))])
     is_cut = (diff > 25) & (diff > 3.5 * (local + 1))
     bright = fr.mean(axis=(1, 2))
-    edge = np.concatenate([fr[:, :3, :], fr[:, -3:, :]], axis=1).mean(axis=(1, 2))
+    # GTA 6 cutscenes are letterboxed with thin bars (~7% of the height, about 2 rows
+    # of 36): look at the outermost row at top and bottom only (seen on Part 2, Dec 16)
+    top, bottom = fr[:, 0, :].mean(axis=1), fr[:, -1, :].mean(axis=1)
     middle = fr[:, H // 3: 2 * H // 3, :].mean(axis=(1, 2))
-    bars = (edge < 10) & (middle > 30)
+    bars = (top < 14) & (bottom < 14) & (middle > 25)
     for sec in range(n):
         a, b = sec * FPS, (sec + 1) * FPS
         if a >= len(diff):
@@ -125,6 +129,11 @@ def pick(path, count, speech=None, log_path=None, label=""):
     talk = np.zeros(total, dtype=np.float32)
     if speech is not None:
         talk[: min(total, len(speech))] = np.asarray(speech[:total], dtype=np.float32)
+        if talk.mean() > TALK_USELESS:
+            # radio, phone calls and street chatter fill the subtitles too; when nearly
+            # every second has words, talk says nothing about cutscenes (Part 2: 98%)
+            print(f"  talking in {int(talk.mean() * 100)}% of seconds: not used to find cutscenes")
+            talk[:] = 0
     zl, zp = _robust_z(loud), _robust_z(punch)
     zp = np.maximum(zp, 0)                       # only sudden RISES count
     first = WEIGHTS["loud"] * zl + WEIGHTS["punch"] * zp - 1.0 * talk
@@ -161,7 +170,7 @@ def pick(path, count, speech=None, log_path=None, label=""):
         sl = slice(a, a + n)
         zm = np.clip((p["motion"] - med) / mad, -3, 4)
         s = (WEIGHTS["loud"] * zl[sl] + WEIGHTS["punch"] * zp[sl] + WEIGHTS["motion"] * zm
-             - 1.0 * talk[sl] - 2.0 * p["dark"] - 1.0 * p["bars"])
+             - 1.0 * talk[sl] - 2.0 * p["dark"] - BARS_PENALTY * p["bars"])
         # hard cuts with no bang behind them = cutscene editing
         quiet_cut = p["cut"] * (zp[sl] < 1.0)
         s = s - 0.5 * quiet_cut
