@@ -105,9 +105,9 @@ MISSIONS_FILE = os.path.join(os.path.dirname(__file__), "missions.json")
 MISSION_LOOKBACK_SECONDS = 30   # a mission's opening scene starts up to this long before its name
 CHAPTER_CARD_PINK = 150         # pink pixels mid-screen (160x90 frame) that make a chapter card
 TITLE_CORNER_PINK = 6           # pink pixels in the bottom-right corner worth reading
-# Put the on-screen mission name into titles and thumbnails. Off until Ahsan says yes to the
-# new style; the robot still notes the name it read for each video (missions[...]["screen_name"]).
-USE_SCREEN_NAMES = os.environ.get("USE_SCREEN_NAMES", "0") == "1"
+# Put the on-screen mission name into titles and thumbnails (Ahsan said yes, Dec 16). The
+# name read is also kept on each video (missions[...]["screen_name"]).
+USE_SCREEN_NAMES = os.environ.get("USE_SCREEN_NAMES", "1") == "1"
 # Subtitle files: the robot saves each full video's English subtitles here as
 # <video id>.en.srt; Claude adds <video id>.ar.srt and <video id>.ur.srt at review,
 # and the next run uploads them. Titles mention Arabic & Urdu subtitles only once both are up.

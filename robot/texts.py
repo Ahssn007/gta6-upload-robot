@@ -65,15 +65,17 @@ LABEL = {
 # Titles lead with the mission name (growth playbook, Dec 13). "{num}" is the mission number
 # (the part number until the mission is known); "{what}" is "Mission 4", else "Part 4".
 # A title names Arabic & Urdu subtitles only once both tracks are really on the video.
+# Titles Ahsan picked (Dec 16): search words first, mission name, part number matching the
+# thumbnail's "#N" badge. Names stay in English (the game shows them in English).
 MISSION_TITLE = {
-    "en": {"named": "GTA 6 {what}: {name} | Walkthrough No Commentary{subs}",
-           "plain": "GTA 6 Walkthrough {what} | No Commentary{subs}",
-           "subs": " (Arabic & Urdu Subs)", "nosubs": " (PS5)"},
-    "ar": {"named": "تختيم قراند 6 مترجم #{num} | مهمة {name} | GTA 6 بدون تعليق",
-           "plain": "تختيم قراند 6 مترجم #{num} | GTA 6 بدون تعليق",
+    "en": {"named": "GTA 6 Walkthrough Part {n} - {name} (No Commentary){subs}",
+           "plain": "GTA 6 Walkthrough Part {n} (No Commentary){subs}",
+           "subs": " Arabic & Urdu Subs", "nosubs": ""},
+    "ar": {"named": "تختيم قراند 6 مترجم #{n} | {name} | GTA 6 بدون تعليق",
+           "plain": "تختيم قراند 6 مترجم #{n} | GTA 6 بدون تعليق",
            "subs": "", "nosubs": ""},
-    "ur": {"named": "GTA 6 {what}: {name} | مکمل واک تھرو{subs}",
-           "plain": "GTA 6 واک تھرو {what} | بغیر کمنٹری{subs}",
+    "ur": {"named": "GTA 6 واک تھرو حصہ {n} - {name} (بغیر کمنٹری){subs}",
+           "plain": "GTA 6 واک تھرو حصہ {n} (بغیر کمنٹری){subs}",
            "subs": "، اردو سب ٹائٹلز", "nosubs": ""},
 }
 WHAT = {
@@ -195,13 +197,13 @@ def mission_title(lang, n, c, m, name, subs=False):
     extra = t["subs"] if subs else t["nosubs"]
     what, num = _what(lang, n, m), m or n
     if name:
-        title = t["named"].format(what=what, name=name, num=num, subs=extra)
+        title = t["named"].format(what=what, name=name, num=num, n=n, subs=extra)
         if len(title) > TITLE_LIMIT:
             room = len(name) - (len(title) - TITLE_LIMIT) - 1
-            title = t["named"].format(what=what, num=num, subs=extra,
+            title = t["named"].format(what=what, num=num, n=n, subs=extra,
                                       name=name[: max(room, 4)].rstrip() + "…")
     else:
-        title = t["plain"].format(what=what, num=num, subs=extra)
+        title = t["plain"].format(what=what, num=num, n=n, subs=extra)
     return title[:TITLE_LIMIT]
 
 

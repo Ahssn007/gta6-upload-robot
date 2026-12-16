@@ -95,7 +95,7 @@ def build_package(joined, work, n, c, m, name, st):
         shorts.append({"path": path, "peak": mo["peak"], "hook": hook})
     thumb_at = picks[0]["peak"] if picks else media.duration(joined) / 2
     thumb = media.make_thumbnail(joined, thumb_at, top_line(n, c, m), name,
-                                 os.path.join(work, "thumbnail.jpg"), number=m or n)
+                                 os.path.join(work, "thumbnail.jpg"), number=n)
     titles = {lang: texts.mission_title(lang, n, c, m, name) for lang in texts.LANGS}
     return {"shorts": shorts, "thumbnail": thumb, "srt": srt, "titles": titles}
 

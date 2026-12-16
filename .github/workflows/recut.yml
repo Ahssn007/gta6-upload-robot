@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg tesseract-ocr fonts-dejavu-core
+      - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg tesseract-ocr fonts-dejavu-core fonts-inter
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
