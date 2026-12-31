@@ -26,8 +26,8 @@
   "raw_waiting": 2,
   "drive": {
     "limit": 15.0,
-    "used": 13.1,
-    "free": 1.9
+    "used": 13.3,
+    "free": 1.7
   },
   "checked": "2026-12-31T11:09+03:00",
   "publish_mode": "private"
